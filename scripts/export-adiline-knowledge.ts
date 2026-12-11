@@ -19,6 +19,7 @@ import { AXIS_SHEETS, DomainSheet, DOMAIN_SHEETS } from '../src/data/domainConte
 import { ACCOMPANIMENT_DOMAINS, ACCOMPANIMENT_SHEETS } from '../src/data/accompanimentSheets';
 import { FORMATION_OFFERS, MODALITY_LABEL } from '../src/data/formationOffers';
 import { FORMATION_PROGRAMS } from '../src/data/formationPrograms';
+import { AXIS_OFFERS } from '../src/data/axisOffers';
 
 const withoutImages = (sheets: Record<string, DomainSheet>) =>
   Object.fromEntries(Object.entries(sheets).map(([key, { imageUrl, ...sheet }]) => [key, sheet]));
@@ -47,6 +48,8 @@ const knowledge = strip({
   fichesFormations: Object.fromEntries(Object.entries(withoutImages(AXIS_SHEETS)).map(([key, sheet]) => [key, { ...sheet, ...FORMATION_OFFERS[key], modality: MODALITY_LABEL, programme: FORMATION_PROGRAMS[key] }])),
   modaliteAccompagnements: MODALITY_LABEL,
   fichesAccompagnements: ACCOMPANIMENT_SHEETS,
+  // Offres détaillées sous certains axes d'accompagnement (un même catalogue peut servir à deux intitulés d'axe)
+  offresAccompagnement: Object.fromEntries([...new Set(Object.values(AXIS_OFFERS))].map(({ categories, ...catalog }) => [catalog.title, catalog])),
   equipe: TEAM_MEMBERS,
   realisations: PROJECTS,
   actualites: BLOG_POSTS,

@@ -125,6 +125,9 @@ ${JSON.stringify(STATIC.fichesFormations)}
 === ACCOMPAGNEMENTS PAR AXE (modalité : ${STATIC.modaliteAccompagnements}) : missions du cabinet sur devis, différentes des formations ; présentation, objectifs, résultats, publics, éléments à préparer, étapes ===
 ${JSON.stringify(STATIC.fichesAccompagnements)}
 
+=== OFFRES DÉTAILLÉES SOUS CERTAINS AXES D'ACCOMPAGNEMENT (missions sur devis, délais indicatifs) : contexte, objectifs, contenu, livrables, publics, outils ===
+${JSON.stringify(STATIC.offresAccompagnement || {})}
+
 === PRÉSENTATION DES DOMAINES : côté formation (identifiant du pôle) ===
 ${JSON.stringify(STATIC.domainesFormation)}
 

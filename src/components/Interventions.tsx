@@ -41,6 +41,9 @@ import { enrichDomains } from '../data/domainContent';
 import DomainOverview from './DomainOverview';
 import InteractiveSectionTabs from './InteractiveSectionTabs';
 import { buildAccompanimentTabSections } from '../lib/interactiveTabsHelper';
+import { getAxisOffers } from '../data/axisOffers';
+import AxisOffers from './AxisOffers';
+import RegistrationGrandPlanForm from './RegistrationGrandPlanForm';
 
 interface InterventionsProps {
   selectedDomainId: string | null;
@@ -60,6 +63,8 @@ export default function Interventions({
   const allDomains = useMemo(() => enrichDomains(domains && domains.length > 0 ? domains : DOMAINS_INTERVENTION, 'accompagnement'), [domains]);
   const [subTabMap, setSubTabMap] = useState<Record<number, string>>({});
   const [activeSubIdx, setActiveSubIdx] = useState<number | null>(null);
+  // Offer chosen with "Demander un devis pour cette offre", for the axis it belongs to
+  const [quoteOffer, setQuoteOffer] = useState<{ axis: string; title: string } | null>(null);
 
   // Reset active sub-domain when switching domains
   useEffect(() => {
@@ -279,6 +284,7 @@ export default function Interventions({
                     const finalIconName = enrichment ? enrichment.iconName : (sub.iconName || 'CheckSquare');
                     const finalImageUrl = sub.imageUrl || enrichment?.imageUrl;
                     const presentationService = sub.presentationService || enrichment?.presentationService || sub.description || enrichment?.diversifiedDescription || selectedDomainObj.shortDescription;
+                    const offerCount = getAxisOffers(sub.title)?.offers.length;
 
                     return (
                       <div
@@ -314,6 +320,12 @@ export default function Interventions({
                             <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-3 leading-relaxed">
                               {presentationService}
                             </p>
+                            {offerCount ? (
+                              <p className="inline-flex items-center gap-1.5 rounded-full bg-[#8A1A24]/10 px-2.5 py-1 text-[11px] font-extrabold text-[#8A1A24] dark:text-red-300">
+                                <Layers className="w-3.5 h-3.5" />
+                                {offerCount} offres détaillées
+                              </p>
+                            ) : null}
                           </div>
                         </div>
 
@@ -340,7 +352,26 @@ export default function Interventions({
                   const finalIconName = enrichment ? enrichment.iconName : (sub.iconName || 'CheckSquare');
                   const finalImageUrl = sub.imageUrl || enrichment?.imageUrl;
                   const presentationService = sub.presentationService || enrichment?.presentationService || sub.description || enrichment?.diversifiedDescription || selectedDomainObj.shortDescription;
-                  const sections = buildAccompanimentTabSections(sub, selectedDomainObj);
+                  const axisOffers = getAxisOffers(sub.title);
+                  const axisRef = `${selectedDomainObj.id}-${sIdx}`;
+                  const chosenOffer = quoteOffer?.axis === axisRef ? quoteOffer.title : null;
+                  const sections = buildAccompanimentTabSections(
+                    sub,
+                    selectedDomainObj,
+                    chosenOffer ? (
+                      <div className="space-y-4">
+                        <p id="offer-quote-banner" className="scroll-mt-28 rounded-xl bg-[#8A1A24]/10 px-4 py-3 text-sm font-semibold text-[#8A1A24] dark:text-red-200">
+                          Demande de devis pour l'offre : <strong>{chosenOffer}</strong>
+                        </p>
+                        <div key={chosenOffer}>
+                          <RegistrationGrandPlanForm
+                            targetTitle={`${selectedDomainObj.title} — ${sub.title} — ${chosenOffer}`}
+                            defaultType="Demande Entreprise"
+                          />
+                        </div>
+                      </div>
+                    ) : undefined
+                  );
 
                   return (
                     <div className="w-full space-y-4 animate-in fade-in duration-300">
@@ -399,6 +430,20 @@ export default function Interventions({
                                 className="h-full w-full object-contain lg:absolute lg:inset-0 lg:object-cover"
                               />
                             </div>
+                          </div>
+                        )}
+
+                        {/* Detailed offers of the axis (photo, context, objectives...) */}
+                        {axisOffers && (
+                          <div key={axisRef}>
+                            <AxisOffers
+                              catalog={axisOffers}
+                              onRequestQuote={(offer) => {
+                                setQuoteOffer({ axis: axisRef, title: offer.title });
+                                setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
+                                setTimeout(() => (document.getElementById('offer-quote-banner') || document.getElementById('registration-form-card'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+                              }}
+                            />
                           </div>
                         )}
 
