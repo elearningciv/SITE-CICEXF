@@ -1,5 +1,5 @@
 {
- "exportedAt": "2026-12-11T22:21:07.355Z",
+ "exportedAt": "2026-12-12T01:17:51.080Z",
  "cabinet": {
   "nom": "Cabinet International de Consultance, d'Expertise et de Formation",
   "sigle": "CICEXF",
@@ -6147,11 +6147,559 @@
       "Organisations qui changent de prestataire."
      ],
      "duration": "Contrat mensuel ou annuel",
+     "durationLabel": "Formule",
      "tools": [
       "GitHub",
       "Cloudflare",
       "Uptime Kuma",
       "Sentry"
+     ]
+    }
+   ]
+  },
+  "Nos offres en développement rural et filières agricoles": {
+   "title": "Nos offres en développement rural et filières agricoles",
+   "intro": "Des petites organisations paysannes aux unités de transformation, le CICEXF accompagne celles et ceux qui font vivre l'agriculture : producteurs, groupements de femmes et de jeunes, coopératives, entrepreneurs, collectivités et projets. Chaque accompagnement part de vos réalités de terrain et vise des résultats concrets : des organisations plus solides, des productions mieux valorisées et des revenus en hausse.",
+   "toolsLabel": "Exemples de filières, d'activités et d'outils concernés :",
+   "offers": [
+    {
+     "id": "petites-organisations",
+     "category": "Organisations et coopératives",
+     "title": "Accompagnement des petites organisations paysannes et communautaires",
+     "tagline": "Associations, groupements de femmes ou de jeunes : passez de la bonne volonté à une organisation solide et reconnue.",
+     "context": [
+      "Dans les villages et les quartiers, des milliers de groupements, d'associations de producteurs, de groupes de femmes ou de jeunes font vivre l'agriculture au quotidien. Leur énergie est immense, mais beaucoup fonctionnent sans règles écrites, sans comptabilité et sans plan d'action. Les tensions internes, la méfiance des partenaires et la difficulté à obtenir des appuis freinent alors leur développement.",
+      "Une petite organisation bien structurée change de dimension : ses membres savent qui décide et comment l'argent est géré, elle peut ouvrir un compte bancaire, répondre à un appel à projets, négocier de meilleurs prix et attirer de nouveaux partenaires. La confiance devient son premier capital.",
+      "Le CICEXF accompagne ces organisations pas à pas, sur le terrain et au rythme de chacune : diagnostic de la situation, clarification des règles de fonctionnement, mise en place d'outils simples de gestion, plan d'action réaliste et préparation des premiers dossiers de financement."
+     ],
+     "benefits": [
+      "Des règles claires, connues et acceptées de tous les membres.",
+      "Une gestion transparente des cotisations et des ressources.",
+      "Une organisation crédible auprès des banques, des projets et des acheteurs.",
+      "Des activités planifiées et suivies, et non plus improvisées."
+     ],
+     "objectives": [
+      "Établir un diagnostic partagé des forces et des difficultés de l'organisation.",
+      "Clarifier la gouvernance : rôles, prise de décision et règlement intérieur.",
+      "Installer des outils simples de gestion financière et de suivi des activités.",
+      "Élaborer un plan d'action et préparer l'accès aux appuis et aux financements."
+     ],
+     "services": [
+      "Diagnostic organisationnel participatif avec les membres et les responsables.",
+      "Appui à la rédaction ou à la révision des statuts et du règlement intérieur.",
+      "Formalisation administrative : déclaration, reconnaissance officielle, compte bancaire.",
+      "Mise en place d'un cahier de caisse, d'un registre des membres et des cotisations.",
+      "Ateliers de planification et élaboration d'un plan d'action.",
+      "Préparation d'un premier dossier de demande d'appui ou de financement."
+     ],
+     "deliverables": [
+      "Un rapport de diagnostic et des recommandations.",
+      "Des statuts et un règlement intérieur adoptés.",
+      "Des outils de gestion prêts à l'emploi et des responsables formés à leur usage.",
+      "Un plan d'action chiffré sur douze mois."
+     ],
+     "audiences": [
+      "Groupements de producteurs, associations villageoises et GIE.",
+      "Groupements de femmes et associations de jeunes.",
+      "Projets, ONG et collectivités qui appuient des organisations à la base."
+     ],
+     "duration": "2 à 4 mois",
+     "tools": [
+      "Diagnostic participatif",
+      "Statuts et règlement intérieur",
+      "Cahier de caisse",
+      "Plan d'action"
+     ]
+    },
+    {
+     "id": "creation-cooperatives",
+     "category": "Organisations et coopératives",
+     "title": "Création de coopératives locales et communautaires",
+     "tagline": "De l'idée commune à une coopérative légale, bien gouvernée et prête à servir ses membres.",
+     "context": [
+      "Seul, un petit producteur vend ses récoltes au prix qu'on lui impose, achète ses intrants au détail et accède difficilement au crédit. Ensemble, les producteurs peuvent acheter en gros, stocker, transformer, vendre en volume et parler d'une seule voix. C'est toute la force de la coopérative.",
+      "Encore faut-il bien la créer. Beaucoup de coopératives naissent à la hâte, autour d'une opportunité ponctuelle, puis s'essoufflent faute d'adhésion réelle des membres, de règles claires ou de projet économique viable. Une coopérative solide se construit sur un besoin partagé, des statuts conformes à l'Acte uniforme OHADA relatif au droit des sociétés coopératives et des dirigeants préparés à leur rôle.",
+      "Le CICEXF accompagne les producteurs, les communautés et les projets à chaque étape : sensibilisation et mobilisation des futurs membres, étude du projet économique, choix de la forme juridique (société coopérative simplifiée ou avec conseil d'administration), rédaction des statuts, assemblée générale constitutive, immatriculation et installation des organes."
+     ],
+     "benefits": [
+      "Un pouvoir de négociation renforcé face aux acheteurs et aux fournisseurs.",
+      "Des achats groupés d'intrants à meilleur prix.",
+      "Une existence légale qui ouvre l'accès au crédit, aux marchés et aux programmes d'appui.",
+      "Des services communs : stockage, transport, transformation, conseil technique."
+     ],
+     "objectives": [
+      "Vérifier que le projet coopératif répond à un besoin réel et partagé.",
+      "Construire un projet économique viable pour la future coopérative.",
+      "Créer la coopérative dans le respect du droit OHADA.",
+      "Installer des organes de direction et de contrôle compétents et transparents."
+     ],
+     "services": [
+      "Réunions d'information et de sensibilisation des futurs membres.",
+      "Étude de faisabilité et plan d'affaires de la coopérative.",
+      "Choix de la forme juridique et rédaction des statuts.",
+      "Organisation de l'assemblée générale constitutive et rédaction des procès-verbaux.",
+      "Accompagnement aux formalités d'immatriculation au registre des sociétés coopératives.",
+      "Installation des organes de direction et de contrôle, et des outils de gestion de base."
+     ],
+     "deliverables": [
+      "Une étude de faisabilité et un plan d'affaires de la coopérative.",
+      "Des statuts conformes et les procès-verbaux de l'assemblée constitutive.",
+      "Un dossier d'immatriculation complet.",
+      "Des dirigeants formés à leurs responsabilités."
+     ],
+     "audiences": [
+      "Producteurs agricoles, éleveurs, pêcheurs et transformatrices.",
+      "Communautés villageoises et organisations de femmes ou de jeunes.",
+      "Projets, ONG, collectivités et entreprises qui veulent organiser leurs fournisseurs."
+     ],
+     "duration": "3 à 6 mois",
+     "tools": [
+      "Acte uniforme OHADA",
+      "SCOOPS et COOP-CA",
+      "Plan d'affaires",
+      "Assemblée constitutive"
+     ]
+    },
+    {
+     "id": "formation-cooperatives",
+     "category": "Organisations et coopératives",
+     "title": "Formation des dirigeants et des membres de coopératives",
+     "tagline": "Des dirigeants qui savent gérer, des membres qui comprennent et participent.",
+     "context": [
+      "Une coopérative vaut ce que valent les femmes et les hommes qui la dirigent et la font vivre. Or de nombreux dirigeants sont élus sans avoir été préparés à gérer une trésorerie, à tenir une assemblée générale ou à négocier un contrat, et beaucoup de membres ignorent leurs droits comme leurs devoirs.",
+      "Former, c'est prévenir les conflits, les détournements et les mauvaises décisions. C'est aussi donner à la coopérative les moyens d'obtenir une certification, de convaincre une banque ou de décrocher un marché auprès d'un exportateur ou d'un industriel.",
+      "Le CICEXF conçoit des parcours de formation pratiques, adaptés au niveau des participants et organisés au plus près du terrain : gouvernance coopérative, gestion et comptabilité simplifiée, commercialisation, leadership, gestion des conflits, préparation aux certifications. Chaque session s'appuie sur des cas réels et sur des outils que les participants réutilisent dès le lendemain."
+     ],
+     "benefits": [
+      "Des dirigeants capables de gérer et de rendre compte.",
+      "Des membres informés, plus fidèles et plus engagés.",
+      "Moins de conflits et plus de confiance au sein de la coopérative.",
+      "Une coopérative prête pour la certification, le crédit et les contrats."
+     ],
+     "objectives": [
+      "Renforcer les compétences de gestion et de leadership des dirigeants.",
+      "Faire connaître aux membres leurs droits, leurs devoirs et le fonctionnement de la coopérative.",
+      "Fiabiliser la tenue des comptes, des stocks et des documents.",
+      "Préparer la coopérative aux exigences des acheteurs et des certifications."
+     ],
+     "services": [
+      "Évaluation des besoins de formation des dirigeants, des employés et des membres.",
+      "Modules de gestion : gouvernance, assemblée générale, gestion financière, comptabilité simplifiée.",
+      "Modules métiers : commercialisation, négociation, contrats, gestion des stocks.",
+      "Leadership, communication et prévention des conflits.",
+      "Préparation aux certifications : commerce équitable, agriculture durable, agriculture biologique.",
+      "Suivi sur le terrain après la formation et formation de formateurs relais."
+     ],
+     "deliverables": [
+      "Un plan de formation adapté à la coopérative.",
+      "Des supports simples, illustrés et réutilisables.",
+      "Des attestations de participation délivrées par le CICEXF.",
+      "Un rapport de formation avec les progrès mesurés et les prochaines étapes."
+     ],
+     "audiences": [
+      "Présidents et membres des organes de direction et de contrôle.",
+      "Gérants, comptables et magasiniers de coopératives.",
+      "Unions, faîtières, exportateurs et programmes de certification."
+     ],
+     "duration": "2 à 5 jours par session",
+     "durationLabel": "Format",
+     "tools": [
+      "Gouvernance coopérative",
+      "Comptabilité simplifiée",
+      "Commerce équitable",
+      "ARS 1000 (cacao durable)"
+     ]
+    },
+    {
+     "id": "unites-production",
+     "category": "Production et transformation",
+     "title": "Installation de petites unités de production agricole",
+     "tagline": "Maraîchage, aviculture, pisciculture, élevage : lancez une unité de production rentable, bien pensée dès le départ.",
+     "context": [
+      "La demande alimentaire augmente vite dans les villes, et les marchés manquent de légumes, d'œufs, de poulets, de poissons et de produits vivriers de qualité. Pour un jeune, une famille, un groupement ou une entreprise, une petite unité de production bien gérée peut devenir une source de revenus durable.",
+      "Mais trop de projets échouent dès la première campagne : site mal choisi, accès à l'eau insuffisant, équipements inadaptés, coûts sous-estimés, absence de débouchés. La différence se joue avant le premier investissement, dans une préparation rigoureuse, puis dans un accompagnement technique pendant le démarrage.",
+      "Le CICEXF vous accompagne de l'idée à la première récolte : étude de faisabilité et choix du site, dimensionnement de l'unité, plan d'aménagement (irrigation, bâtiments, enclos, bassins), choix des équipements et des intrants, itinéraires techniques, organisation du travail, plan d'affaires et suivi rapproché du premier cycle de production."
+     ],
+     "benefits": [
+      "Un projet dimensionné selon vos moyens et votre marché.",
+      "Des investissements mieux ciblés et moins de pertes au démarrage.",
+      "Des pratiques techniques maîtrisées dès le premier cycle.",
+      "Une unité gérée comme une véritable entreprise."
+     ],
+     "objectives": [
+      "Vérifier la faisabilité technique, économique et commerciale du projet.",
+      "Concevoir une unité adaptée au site, à l'eau disponible et au budget.",
+      "Réussir l'installation et le premier cycle de production.",
+      "Rendre le promoteur et son équipe autonomes dans la conduite de l'unité."
+     ],
+     "services": [
+      "Étude de faisabilité : site, sol, eau, marché et réglementation.",
+      "Dimensionnement de l'unité et plan d'aménagement.",
+      "Conseil sur les équipements : irrigation goutte-à-goutte, serres, poulaillers, bassins, matériel.",
+      "Choix des semences, des races, des alevins et des intrants auprès de fournisseurs fiables.",
+      "Itinéraires techniques, calendrier de production et plan sanitaire.",
+      "Formation de l'équipe et suivi technique du premier cycle."
+     ],
+     "deliverables": [
+      "Une étude de faisabilité et un plan d'affaires.",
+      "Un plan d'aménagement et une liste chiffrée des équipements.",
+      "Un guide technique et un calendrier de production.",
+      "Des rapports de suivi du démarrage."
+     ],
+     "audiences": [
+      "Jeunes agripreneurs, porteurs de projets et investisseurs privés.",
+      "Groupements, coopératives et organisations de femmes.",
+      "Écoles, communautés, entreprises et projets d'insertion."
+     ],
+     "duration": "2 à 6 mois",
+     "tools": [
+      "Maraîchage",
+      "Aviculture",
+      "Pisciculture",
+      "Petit élevage"
+     ]
+    },
+    {
+     "id": "unites-transformation",
+     "category": "Production et transformation",
+     "title": "Installation de petites unités de transformation agroalimentaire",
+     "tagline": "Transformez vos récoltes en produits de qualité qui se vendent mieux et se conservent plus longtemps.",
+     "context": [
+      "Chaque année, une part importante des récoltes est perdue faute de conservation, ou vendue brute à bas prix au moment où tout le monde vend. Transformer sur place le manioc en attiéké ou en gari, les fruits en jus ou en fruits séchés, le karité en beurre, l'arachide en pâte ou le maïs en farine permet de créer de la valeur, des emplois et des revenus toute l'année.",
+      "Une unité de transformation ne s'improvise pas : il faut choisir les bons équipements, aménager des locaux conformes aux règles d'hygiène, maîtriser les procédés, calculer ses coûts, emballer et étiqueter correctement, puis trouver ses clients. Ce sont souvent les femmes et les coopératives qui portent ces activités, avec un fort impact sur les familles.",
+      "Le CICEXF accompagne la création et la modernisation de petites unités, de l'étude de marché au démarrage : choix des produits et des procédés, dimensionnement, plan des locaux et circuit de production, sélection des équipements, bonnes pratiques d'hygiène, démarches administratives, organisation de la production et formation des opératrices et des opérateurs."
+     ],
+     "benefits": [
+      "Moins de pertes après récolte et des produits disponibles toute l'année.",
+      "Plus de valeur ajoutée sur chaque kilo produit.",
+      "Des produits sûrs, réguliers et présentables sur tous les marchés.",
+      "Des emplois créés localement, notamment pour les femmes et les jeunes."
+     ],
+     "objectives": [
+      "Choisir des produits transformés qui répondent à une demande réelle.",
+      "Concevoir une unité adaptée aux volumes, au budget et à l'énergie disponible.",
+      "Garantir la qualité et la sécurité sanitaire des produits.",
+      "Démarrer la production dans de bonnes conditions et la rendre rentable."
+     ],
+     "services": [
+      "Étude de marché et choix des produits à fabriquer.",
+      "Choix des procédés et dimensionnement de l'unité.",
+      "Plan des locaux respectant la marche en avant et les règles d'hygiène.",
+      "Sélection des équipements et mise en relation avec des fournisseurs.",
+      "Formation aux bonnes pratiques d'hygiène et de fabrication.",
+      "Calcul des coûts de revient, fixation des prix et accompagnement au démarrage."
+     ],
+     "deliverables": [
+      "Une étude de faisabilité et un plan d'affaires de l'unité.",
+      "Un plan des locaux et une liste chiffrée des équipements.",
+      "Des fiches de fabrication et un plan d'hygiène.",
+      "Une équipe formée et une unité en fonctionnement."
+     ],
+     "audiences": [
+      "Groupements de femmes transformatrices et coopératives.",
+      "Petites et moyennes entreprises agroalimentaires.",
+      "Projets, ONG et collectivités qui soutiennent l'emploi local."
+     ],
+     "duration": "3 à 8 mois",
+     "tools": [
+      "Manioc (attiéké, gari)",
+      "Fruits (jus, séchage)",
+      "Karité et arachide",
+      "Céréales et farines"
+     ]
+    },
+    {
+     "id": "qualite-emballage",
+     "category": "Production et transformation",
+     "title": "Qualité, emballage et mise en marché des produits",
+     "tagline": "Des produits bien présentés, conformes et prêts à entrer dans les supermarchés et à l'export.",
+     "context": [
+      "Un bon produit mal présenté reste sur les étagères. Les supermarchés, les hôtels, les restaurants et les acheteurs à l'export exigent des produits réguliers, bien emballés, correctement étiquetés et accompagnés des autorisations nécessaires.",
+      "Pour les petites unités et les coopératives, ces exigences paraissent souvent hors de portée. Pourtant, avec une démarche progressive, il est possible d'améliorer la qualité, de choisir un emballage adapté et économique, de créer une marque et d'obtenir les documents qui ouvrent les portes des grands circuits de distribution.",
+      "Le CICEXF vous aide à franchir ces étapes : diagnostic qualité, plan d'amélioration, choix des emballages, conception de l'étiquette et de l'identité de la marque, constitution des dossiers d'autorisation et de certification, préparation des premiers référencements auprès des distributeurs."
+     ],
+     "benefits": [
+      "Des produits qui inspirent confiance au premier regard.",
+      "Un accès aux supermarchés, aux hôtels et aux acheteurs institutionnels.",
+      "Un prix de vente qui reflète la qualité de votre travail.",
+      "Une marque qui fidélise vos clients."
+     ],
+     "objectives": [
+      "Garantir une qualité constante et maîtrisée.",
+      "Adopter un emballage qui protège, conserve et valorise le produit.",
+      "Mettre l'étiquetage et les documents en conformité avec la réglementation.",
+      "Préparer l'entrée dans de nouveaux circuits de vente."
+     ],
+     "services": [
+      "Diagnostic des pratiques de production et des points critiques.",
+      "Plan qualité inspiré des principes HACCP, adapté à la taille de l'unité.",
+      "Choix des emballages et mise en relation avec des fournisseurs.",
+      "Conception de l'étiquette : mentions obligatoires, date limite, traçabilité.",
+      "Création ou amélioration de la marque et des supports de vente.",
+      "Appui aux démarches d'autorisation, d'analyse et de certification."
+     ],
+     "deliverables": [
+      "Un rapport de diagnostic et un plan qualité.",
+      "Une étiquette et une charte de marque.",
+      "Un dossier de conformité prêt à être déposé.",
+      "Une fiche produit pour les acheteurs et les distributeurs."
+     ],
+     "audiences": [
+      "Petites unités de transformation et transformatrices individuelles.",
+      "Coopératives qui veulent vendre des produits finis.",
+      "PME agroalimentaires qui visent la grande distribution ou l'export."
+     ],
+     "duration": "1 à 4 mois",
+     "tools": [
+      "Bonnes pratiques d'hygiène",
+      "HACCP",
+      "Étiquetage et traçabilité",
+      "Marque et emballage"
+     ]
+    },
+    {
+     "id": "financement-projets-agricoles",
+     "category": "Financement et marchés",
+     "title": "Plan d'affaires et accès au financement des projets agricoles",
+     "tagline": "Un dossier solide pour convaincre une banque, une microfinance, un investisseur ou un bailleur.",
+     "context": [
+      "Le manque de financement est l'obstacle le plus souvent cité par les producteurs, les coopératives et les jeunes agripreneurs. Pourtant, des banques, des institutions de microfinance, des fonds publics, des programmes de développement et des investisseurs cherchent des projets agricoles à financer. Ce qui manque le plus souvent, c'est un dossier clair, chiffré et crédible.",
+      "Un financeur veut comprendre votre projet en quelques minutes : le marché, la rentabilité, les risques et votre capacité à rembourser. Un plan d'affaires bien construit répond à ces questions et augmente vos chances d'obtenir un prêt, une subvention ou une prise de participation.",
+      "Le CICEXF construit ce dossier avec vous : étude de marché, plan de production, comptes prévisionnels, plan de financement, analyse des risques et des garanties possibles. Nous identifions les financements adaptés à votre profil (crédit de campagne, crédit d'équipement, warrantage, subventions, appels à projets) et nous vous préparons aux échanges avec les financeurs."
+     ],
+     "benefits": [
+      "Un projet clarifié, chiffré et défendable.",
+      "Les financements adaptés à votre situation, identifiés et comparés.",
+      "Un dossier prêt à être déposé, sans pièce manquante.",
+      "De l'assurance face aux banquiers et aux comités de sélection."
+     ],
+     "objectives": [
+      "Évaluer la rentabilité et les besoins réels de financement du projet.",
+      "Construire un plan d'affaires et un plan de financement crédibles.",
+      "Identifier les sources de financement adaptées.",
+      "Préparer le porteur de projet à la présentation devant les financeurs."
+     ],
+     "services": [
+      "Étude de marché et analyse de la concurrence.",
+      "Plan de production, compte d'exploitation et trésorerie prévisionnels.",
+      "Plan de financement : apport, crédit, subvention, warrantage.",
+      "Analyse des risques et des garanties possibles.",
+      "Rédaction du dossier et des réponses aux appels à projets.",
+      "Simulation d'entretien et accompagnement aux rendez-vous avec les financeurs."
+     ],
+     "deliverables": [
+      "Un plan d'affaires complet et un résumé pour les financeurs.",
+      "Un modèle financier modifiable sous Excel.",
+      "Une liste ciblée de financeurs et de programmes à solliciter.",
+      "Un dossier de demande prêt à être déposé."
+     ],
+     "audiences": [
+      "Jeunes agripreneurs, exploitants et promoteurs de projets.",
+      "Coopératives, groupements et petites unités de transformation.",
+      "Projets et ONG qui accompagnent des bénéficiaires vers le financement."
+     ],
+     "duration": "3 à 8 semaines",
+     "tools": [
+      "Crédit de campagne",
+      "Crédit d'équipement",
+      "Warrantage",
+      "Appels à projets"
+     ]
+    },
+    {
+     "id": "acces-marches",
+     "category": "Financement et marchés",
+     "title": "Accès aux marchés, commercialisation et contrats",
+     "tagline": "Vendre au bon prix, à des acheteurs fiables, avec des engagements écrits.",
+     "context": [
+      "Produire n'est que la moitié du chemin. Beaucoup de producteurs vendent dans l'urgence, au premier acheteur venu, sans connaître les prix du marché ni disposer de contrat. Les pertes, les retards de paiement et les intermédiaires trop nombreux réduisent fortement leurs revenus.",
+      "Organiser la commercialisation change tout : regrouper les volumes, respecter un calendrier, connaître ses coûts, négocier avec des acheteurs réguliers, signer des contrats clairs et diversifier ses débouchés vers les marchés urbains, les cantines scolaires, les hôtels, les supermarchés, les industriels ou l'export.",
+      "Le CICEXF analyse vos débouchés, construit votre stratégie commerciale, organise les ventes groupées et vous met en relation avec des acheteurs. Nous vous aidons à négocier et à rédiger des contrats équilibrés, à mettre en place un suivi des ventes et, si besoin, à utiliser le stockage et le warrantage pour vendre au meilleur moment."
+     ],
+     "benefits": [
+      "De meilleurs prix grâce aux volumes regroupés et à la négociation.",
+      "Des acheteurs réguliers et des paiements plus sûrs.",
+      "Des débouchés diversifiés et moins de dépendance aux intermédiaires.",
+      "Une vision claire de vos ventes et de vos marges."
+     ],
+     "objectives": [
+      "Identifier les marchés les plus porteurs pour vos produits.",
+      "Organiser la collecte, le regroupement et la vente des productions.",
+      "Sécuriser les relations commerciales par des contrats.",
+      "Améliorer durablement les revenus des producteurs."
+     ],
+     "services": [
+      "Étude des débouchés et des prix sur les marchés ciblés.",
+      "Stratégie commerciale et calendrier de vente.",
+      "Organisation des ventes groupées et de la logistique de collecte.",
+      "Mise en relation avec des acheteurs : grossistes, industriels, distributeurs, institutions.",
+      "Appui à la négociation et à la rédaction des contrats.",
+      "Outils de suivi des ventes, des stocks et des paiements."
+     ],
+     "deliverables": [
+      "Une étude de marché et une stratégie commerciale.",
+      "Un répertoire d'acheteurs qualifiés.",
+      "Des modèles de contrats adaptés.",
+      "Un tableau de suivi des ventes et des marges."
+     ],
+     "audiences": [
+      "Coopératives, unions et groupements de producteurs.",
+      "Petites unités de transformation et producteurs individuels.",
+      "Agro-industriels et exportateurs qui veulent sécuriser leurs approvisionnements."
+     ],
+     "duration": "1 à 4 mois",
+     "tools": [
+      "Ventes groupées",
+      "Contrats d'achat",
+      "Stockage et warrantage",
+      "Paiement mobile"
+     ]
+    },
+    {
+     "id": "chaines-de-valeur",
+     "category": "Filières et développement durable",
+     "title": "Analyse et développement des chaînes de valeur agricoles",
+     "tagline": "Comprendre chaque maillon de la filière pour savoir où agir et où investir.",
+     "context": [
+      "Du producteur au consommateur, chaque produit agricole passe par une chaîne d'acteurs : fournisseurs d'intrants, producteurs, collecteurs, transformateurs, transporteurs, commerçants. Quand un maillon est faible, c'est toute la filière qui perd en qualité, en volume et en revenus.",
+      "Pour un ministère, une collectivité, un bailleur ou une entreprise, investir sans comprendre ces mécanismes, c'est risquer de financer des solutions qui ne règlent pas les vrais blocages. Une analyse sérieuse de la chaîne de valeur révèle où se crée la valeur, où elle se perd et quelles actions auront le plus d'effet.",
+      "Le CICEXF réalise des études de filières complètes : enquêtes auprès des acteurs, cartographie de la chaîne, analyse des coûts et des marges, identification des contraintes et des opportunités, puis plan d'action et projets d'investissement prioritaires (pistes rurales, magasins de stockage, unités de transformation, agropoles)."
+     ],
+     "benefits": [
+      "Une vision claire et chiffrée de la filière.",
+      "Des investissements orientés vers les vrais blocages.",
+      "Des acteurs mieux coordonnés autour d'objectifs communs.",
+      "Des projets prêts à être présentés aux financeurs."
+     ],
+     "objectives": [
+      "Cartographier les acteurs, les flux et les relations de la filière.",
+      "Analyser les coûts, les prix et la répartition de la valeur.",
+      "Identifier les contraintes et les opportunités de développement.",
+      "Proposer un plan d'action et des investissements prioritaires."
+     ],
+     "services": [
+      "Revue documentaire et enquêtes de terrain auprès des acteurs.",
+      "Cartographie de la chaîne de valeur et des circuits de commercialisation.",
+      "Analyse des coûts de production, des marges et de la compétitivité.",
+      "Ateliers de concertation avec les acteurs de la filière.",
+      "Identification et pré-étude des projets d'investissement.",
+      "Plan d'action et dispositif de suivi."
+     ],
+     "deliverables": [
+      "Un rapport d'étude de la chaîne de valeur.",
+      "Des cartes et des tableaux d'analyse des marges.",
+      "Un plan d'action concerté.",
+      "Des fiches de projets d'investissement."
+     ],
+     "audiences": [
+      "Ministères, agences et collectivités territoriales.",
+      "Bailleurs, programmes de développement et ONG.",
+      "Interprofessions, faîtières et agro-industriels."
+     ],
+     "duration": "2 à 5 mois",
+     "tools": [
+      "Cacao et café",
+      "Anacarde",
+      "Vivriers et maraîchage",
+      "Élevage et pêche"
+     ]
+    },
+    {
+     "id": "agriculture-durable",
+     "category": "Filières et développement durable",
+     "title": "Agriculture durable et adaptation au changement climatique",
+     "tagline": "Produire plus et mieux, en protégeant les sols, l'eau et l'avenir des exploitations.",
+     "context": [
+      "Pluies irrégulières, sécheresses, sols épuisés, ravageurs : le changement climatique touche déjà les exploitations et menace les récoltes. Dans le même temps, les acheteurs et les marchés internationaux exigent de plus en plus des produits issus de pratiques responsables, sans déforestation et traçables.",
+      "Des solutions existent et ont fait leurs preuves : agroforesterie, compostage, couverture des sols, irrigation économe, semences adaptées, lutte intégrée contre les ravageurs. Bien choisies et bien appliquées, elles améliorent les rendements, réduisent les coûts et rendent les exploitations plus résistantes.",
+      "Le CICEXF accompagne les producteurs, les coopératives et les projets dans cette transition : diagnostic de vulnérabilité, choix des pratiques adaptées, parcelles de démonstration, formation des producteurs, plans d'adaptation et préparation aux exigences de durabilité et de traçabilité des marchés."
+     ],
+     "benefits": [
+      "Des récoltes plus régulières, même les années difficiles.",
+      "Des sols plus fertiles et moins de dépenses en intrants.",
+      "Un accès facilité aux marchés exigeants et aux primes de durabilité.",
+      "Des exploitations prêtes pour les financements liés au climat."
+     ],
+     "objectives": [
+      "Évaluer la vulnérabilité des exploitations face au climat.",
+      "Diffuser des pratiques agroécologiques adaptées au contexte local.",
+      "Améliorer la gestion de l'eau et la fertilité des sols.",
+      "Répondre aux exigences de durabilité et de traçabilité des acheteurs."
+     ],
+     "services": [
+      "Diagnostic climatique et environnemental des exploitations.",
+      "Choix des pratiques : agroforesterie, compost, couverture des sols, irrigation économe.",
+      "Mise en place de parcelles de démonstration et de champs-écoles.",
+      "Formation des producteurs et des conseillers relais.",
+      "Cartographie des parcelles et appui à la traçabilité.",
+      "Plans d'adaptation et montage de projets pour les financements climat."
+     ],
+     "deliverables": [
+      "Un rapport de diagnostic et un plan d'adaptation.",
+      "Des parcelles de démonstration installées.",
+      "Des producteurs et des relais formés.",
+      "Des fiches techniques simples et illustrées."
+     ],
+     "audiences": [
+      "Coopératives et organisations de producteurs.",
+      "Projets agricoles, environnementaux et climatiques.",
+      "Entreprises engagées dans un approvisionnement durable."
+     ],
+     "duration": "3 à 12 mois",
+     "tools": [
+      "Agroforesterie",
+      "Compostage",
+      "Irrigation goutte-à-goutte",
+      "Cartographie des parcelles"
+     ]
+    },
+    {
+     "id": "agripreneuriat-jeunes-femmes",
+     "category": "Filières et développement durable",
+     "title": "Agripreneuriat des jeunes et des femmes",
+     "tagline": "Faire de l'agriculture un vrai métier, attractif et rentable, pour une nouvelle génération.",
+     "context": [
+      "L'agriculture fait vivre une grande partie de la population, mais attire encore trop peu de jeunes, qui la jugent pénible et peu rémunératrice. Les femmes, très présentes dans la production et la transformation, accèdent plus difficilement à la terre, au crédit et à la formation.",
+      "Pourtant, l'agriculture moderne offre de vraies opportunités : production sous irrigation, élevage, transformation, distribution, services agricoles, solutions numériques. Avec une formation pratique, un accompagnement de proximité et un accès au financement, de nombreux jeunes et de nombreuses femmes peuvent créer des entreprises agricoles prospères et des emplois.",
+      "Le CICEXF conçoit et met en œuvre, pour les projets, les collectivités, les entreprises et les ONG, des programmes d'agripreneuriat complets : sélection des candidats, formation technique et entrepreneuriale, incubation, coaching individuel, mise en relation avec les financeurs et les acheteurs, suivi des entreprises créées."
+     ],
+     "benefits": [
+      "Des jeunes et des femmes formés, installés et suivis.",
+      "Des entreprises agricoles viables et des emplois créés localement.",
+      "Un programme mesurable, avec des résultats suivis dans la durée.",
+      "Une agriculture qui redevient attractive pour la nouvelle génération."
+     ],
+     "objectives": [
+      "Identifier et sélectionner des porteurs de projets motivés.",
+      "Développer leurs compétences techniques, entrepreneuriales et de gestion.",
+      "Accompagner la création et le démarrage de leurs entreprises.",
+      "Faciliter leur accès à la terre, au financement et aux marchés."
+     ],
+     "services": [
+      "Conception du programme et des critères de sélection.",
+      "Appel à candidatures, sélection et orientation des candidats.",
+      "Formation technique et entrepreneuriale, avec des stages pratiques.",
+      "Incubation, coaching individuel et élaboration des plans d'affaires.",
+      "Mise en relation avec les financeurs, les fournisseurs et les acheteurs.",
+      "Suivi-évaluation des entreprises et mesure des résultats du programme."
+     ],
+     "deliverables": [
+      "Un document de programme et un dispositif de sélection.",
+      "Des promotions formées et des plans d'affaires validés.",
+      "Des entreprises créées et accompagnées au démarrage.",
+      "Des rapports de suivi et d'impact."
+     ],
+     "audiences": [
+      "Projets de développement, bailleurs et ONG.",
+      "Ministères, collectivités et agences pour l'emploi des jeunes.",
+      "Entreprises et fondations engagées pour l'emploi et l'inclusion."
+     ],
+     "duration": "6 à 18 mois",
+     "tools": [
+      "Incubation",
+      "Coaching",
+      "Plans d'affaires",
+      "Suivi-évaluation"
      ]
     }
    ]

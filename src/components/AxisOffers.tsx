@@ -9,21 +9,31 @@ import {
   ChevronRight,
   Clock,
   Database,
+  Factory,
   Globe,
   GraduationCap,
+  HandCoins,
+  Handshake,
   LayoutTemplate,
+  Leaf,
   Network,
   PackageCheck,
+  Rocket,
+  ShoppingBasket,
   ShoppingCart,
   Smartphone,
+  Sparkles,
+  Sprout,
   Target,
   Users,
+  Workflow,
   Wrench
 } from 'lucide-react';
 import { AxisOffer, AxisOfferCatalog } from '../data/axisOffers';
 
 const ICONS: Record<string, typeof Globe> = {
-  AppWindow, Bot, Database, Globe, GraduationCap, LayoutTemplate, Network, ShoppingCart, Smartphone, Wrench
+  AppWindow, Bot, Database, Factory, Globe, GraduationCap, HandCoins, Handshake, LayoutTemplate, Leaf, Network,
+  PackageCheck, Rocket, ShoppingBasket, ShoppingCart, Smartphone, Sprout, Users, Workflow, Wrench
 };
 
 const OfferIcon = ({ name, className }: { name: string; className?: string }) => {
@@ -183,7 +193,7 @@ export default function AxisOffers({ catalog, onRequestQuote }: AxisOffersProps)
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200 dark:bg-slate-800/50 dark:ring-slate-700">
                   <dt className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <Clock className="h-3.5 w-3.5" /> {open.duration.startsWith('Contrat') ? 'Formule' : 'Délai indicatif'}
+                    <Clock className="h-3.5 w-3.5" /> {open.durationLabel || 'Délai indicatif'}
                   </dt>
                   <dd className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">{open.duration}</dd>
                 </div>
@@ -216,6 +226,24 @@ export default function AxisOffers({ catalog, onRequestQuote }: AxisOffersProps)
             </div>
           </Block>
 
+          {open.benefits && open.benefits.length > 0 && (
+            <div className="rounded-2xl bg-[#8A1A24] p-5 text-white shadow-md sm:p-6">
+              <h4 className="mb-3.5 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-white">
+                <Sparkles className="h-4 w-4" /> Ce qui change pour vous
+              </h4>
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {open.benefits.map(benefit => (
+                  <li key={benefit} className="flex items-start gap-2.5 text-[13.5px] font-semibold leading-relaxed sm:text-[14px]">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20">
+                      <Check className="h-3 w-3" />
+                    </span>
+                    <span>{benefit}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Block title="Objectifs">
               <Bullets items={open.objectives} icon={Target} />
@@ -232,7 +260,7 @@ export default function AxisOffers({ catalog, onRequestQuote }: AxisOffersProps)
           </div>
 
           <div className="space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">Exemples d'outils et de technologies, choisis selon votre projet :</p>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">{catalog.toolsLabel || "Exemples d'outils et de technologies, choisis selon votre projet :"}</p>
             <div className="flex flex-wrap gap-2">
               {open.tools.map(tool => (
                 <span key={tool} className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700">{tool}</span>
