@@ -40,6 +40,7 @@ import { getDomainImage } from '../lib/domainImages';
 import { enrichDomains } from '../data/domainContent';
 import DomainOverview from './DomainOverview';
 import InteractiveSectionTabs from './InteractiveSectionTabs';
+import DetailHeader from './DetailHeader';
 import { buildAccompanimentTabSections } from '../lib/interactiveTabsHelper';
 import { getAxisOffers } from '../data/axisOffers';
 import AxisOffers from './AxisOffers';
@@ -394,75 +395,62 @@ export default function Interventions({
                         id={`sub-point-card-${selectedDomainObj.id}-${sIdx}`}
                         className="bg-white dark:bg-slate-900 rounded-3xl overflow-clip border border-slate-200/90 dark:border-slate-800 shadow-2xl space-y-0"
                       >
-                        {/* Axis header: description left, photo right */}
-                        {finalImageUrl && (
-                          <div className="flex flex-col lg:flex-row items-start lg:items-stretch gap-5 lg:gap-6 bg-white p-5 dark:bg-slate-900 sm:p-6">
-                            <div className="order-2 w-full lg:w-auto min-w-0 flex-1 space-y-3 lg:order-1">
-                              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8A1A24] dark:text-red-300">Axe {String(sIdx + 1).padStart(2, '0')} · Accompagnement · Organisations et particuliers</p>
-                              <h2 className="font-display text-xl sm:text-2xl font-extrabold leading-tight text-slate-900 dark:text-white break-words">
-                                {sub.title}
-                              </h2>
-                              {presentationService && (
-                                <div id={`axis-header-description-${sIdx}`} className="scroll-mt-28">
-                                  <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-emerald dark:text-orange-300">Description de l'accompagnement</p>
-                                  <p className="mt-1.5 whitespace-pre-line text-sm sm:text-[15px] leading-relaxed text-slate-700 dark:text-slate-200">{presentationService}</p>
+                        {/* Photo, title and description, then the detailed offers, left of the navigation menu (which stays in view) */}
+                        <InteractiveSectionTabs
+                          header={
+                            <>
+                              {finalImageUrl && (
+                                <DetailHeader
+                                  imageUrl={finalImageUrl}
+                                  title={sub.title}
+                                  kicker={`Axe ${String(sIdx + 1).padStart(2, '0')} · Accompagnement · Organisations et particuliers`}
+                                  descriptionLabel="Description de l'accompagnement"
+                                  description={presentationService}
+                                  descriptionId={`axis-header-description-${sIdx}`}
+                                >
+                                  <div className="border-t border-slate-200 pt-5 mt-2 dark:border-slate-800">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
+                                        setTimeout(() => document.getElementById('registration-form-card')?.scrollIntoView({ behavior: 'smooth' }), 80);
+                                      }}
+                                      className="px-5 py-2 bg-[#8A1A24] hover:bg-[#6D141C] text-white font-extrabold text-xs uppercase tracking-wider rounded-lg inline-flex items-center space-x-2 shadow-md transition-all cursor-pointer active:scale-95"
+                                    >
+                                      <ArrowRight className="w-4 h-4" />
+                                      <span>Demander un devis</span>
+                                    </button>
+                                  </div>
+                                </DetailHeader>
+                              )}
+
+                              {/* Detailed offers of the axis (photo, context, objectives...) */}
+                              {axisOffers && (
+                                <div key={axisRef}>
+                                  <AxisOffers
+                                    catalog={axisOffers}
+                                    onRequestQuote={(offer) => {
+                                      setQuoteOffer({ axis: axisRef, title: offer.title });
+                                      setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
+                                      setTimeout(() => (document.getElementById('offer-quote-banner') || document.getElementById('registration-form-card'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+                                    }}
+                                  />
                                 </div>
                               )}
-                              <div className="border-t border-slate-200 pt-5 mt-2 dark:border-slate-800">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
-                                    setTimeout(() => document.getElementById('registration-form-card')?.scrollIntoView({ behavior: 'smooth' }), 80);
-                                  }}
-                                  className="px-5 py-2 bg-[#8A1A24] hover:bg-[#6D141C] text-white font-extrabold text-xs uppercase tracking-wider rounded-lg inline-flex items-center space-x-2 shadow-md transition-all cursor-pointer active:scale-95"
-                                >
-                                  <ArrowRight className="w-4 h-4" />
-                                  <span>Demander un devis</span>
-                                </button>
-                              </div>
-                            </div>
-                            <div className="order-1 relative w-full lg:w-80 xl:w-96 min-w-0 shrink-0 aspect-[4/3] lg:aspect-auto lg:min-h-[240px] overflow-hidden rounded-2xl shadow-md ring-1 ring-slate-200 dark:ring-slate-800 bg-slate-100 dark:bg-slate-950 lg:order-2">
-                              <img
-                                src={finalImageUrl}
-                                alt={sub.title}
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full object-contain lg:absolute lg:inset-0 lg:object-cover"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Detailed offers of the axis (photo, context, objectives...) */}
-                        {axisOffers && (
-                          <div key={axisRef}>
-                            <AxisOffers
-                              catalog={axisOffers}
-                              onRequestQuote={(offer) => {
-                                setQuoteOffer({ axis: axisRef, title: offer.title });
-                                setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
-                                setTimeout(() => (document.getElementById('offer-quote-banner') || document.getElementById('registration-form-card'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
-                              }}
-                            />
-                          </div>
-                        )}
-
-                        {/* Interactive Section Tabs with Details on Left and Vertical Burgundy Menu on Right */}
-                        <div className="p-0 border-t border-slate-100 dark:border-slate-800">
-                          <InteractiveSectionTabs
-                            description={presentationService}
-                            sections={sections}
-                            defaultTabId="objectifs"
-                            activeTabId={subTabMap[sIdx] || 'objectifs'}
-                            scrollLinks={finalImageUrl && presentationService ? { description: `axis-header-description-${sIdx}` } : undefined}
-                            onTabChange={(tabId) => setSubTabMap(prev => ({ ...prev, [sIdx]: tabId }))}
-                            onActionClick={() => {
-                              setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
-                            }}
-                            actionLabel="S'inscrire / Demander un devis"
-                            borderless={true}
-                          />
-                        </div>
+                            </>
+                          }
+                          description={presentationService}
+                          sections={sections}
+                          defaultTabId="objectifs"
+                          activeTabId={subTabMap[sIdx] || 'objectifs'}
+                          scrollLinks={finalImageUrl && presentationService ? { description: `axis-header-description-${sIdx}` } : undefined}
+                          onTabChange={(tabId) => setSubTabMap(prev => ({ ...prev, [sIdx]: tabId }))}
+                          onActionClick={() => {
+                            setSubTabMap(prev => ({ ...prev, [sIdx]: 'sinscrire' }));
+                          }}
+                          actionLabel="S'inscrire / Demander un devis"
+                          borderless={true}
+                        />
                       </div>
                     </div>
                   );

@@ -15,6 +15,7 @@ import { getDomainImage } from '../lib/domainImages';
 import { Formation, DomainIntervention, SubDomain } from '../types';
 import { saveProspect } from '../lib/prospects';
 import InteractiveSectionTabs from './InteractiveSectionTabs';
+import DetailHeader from './DetailHeader';
 import FormationDetail from './FormationDetail';
 import { buildFormationTabSections, buildAccompanimentTabSections } from '../lib/interactiveTabsHelper';
 
@@ -406,45 +407,31 @@ function SubDomainCard({ sub, sIdx, setCorpInterest, renderIcon, onClickCard, is
       <div
         className="bg-white dark:bg-slate-900 rounded-3xl overflow-clip border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col h-full animate-in fade-in duration-300"
       >
-        {/* Axis header: description left, photo right */}
-        {sub.imageUrl && (
-          <div className="flex flex-col lg:flex-row items-start lg:items-stretch gap-5 lg:gap-6 bg-white p-5 dark:bg-slate-900 sm:p-6">
-            <div className="order-2 w-full lg:w-auto min-w-0 flex-1 space-y-3 lg:order-1">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8A1A24] dark:text-red-300">Spécialité {String(sIdx + 1).padStart(2, '0')} · Formation · Particuliers et organisations</p>
-              <h1 className="font-display text-xl font-extrabold leading-snug text-slate-900 dark:text-white sm:text-2xl">
-                {sub.title}
-              </h1>
-              {(sub.presentationService || sub.description) && (
-                <>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-emerald dark:text-orange-300">Description de la formation</p>
-                <p id={`formation-axis-description-${sIdx}`} className="scroll-mt-28 whitespace-pre-line text-sm sm:text-[15px] leading-relaxed text-slate-700 dark:text-slate-200">{(sub.presentationService || sub.description)}</p>
-                </>
-              )}
+        {/* Photo, title and description left of the navigation menu (which stays in view) */}
+        <InteractiveSectionTabs
+          header={sub.imageUrl ? (
+            <DetailHeader
+              imageUrl={sub.imageUrl}
+              title={sub.title}
+              titleTag="h1"
+              kicker={`Spécialité ${String(sIdx + 1).padStart(2, '0')} · Formation · Particuliers et organisations`}
+              descriptionLabel="Description de la formation"
+              description={sub.presentationService || sub.description}
+              descriptionId={`formation-axis-description-${sIdx}`}
+            >
               <FormationFacts offer={sub.offer} />
-            </div>
-            <div className="order-1 relative w-full lg:w-80 xl:w-96 min-w-0 shrink-0 aspect-[4/3] lg:aspect-auto lg:min-h-[240px] overflow-hidden rounded-2xl shadow-md ring-1 ring-slate-200 dark:ring-slate-800 bg-slate-100 dark:bg-slate-950 lg:order-2">
-              <img
-                src={sub.imageUrl}
-                alt={sub.title}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-contain lg:absolute lg:inset-0 lg:object-cover"
-              />
-            </div>
-          </div>
-        )}
-
-        <div className="p-0 border-t border-slate-100 dark:border-slate-800">
-          <InteractiveSectionTabs
-            description={sub.presentationService || sub.description}
-            sections={buildAccompanimentTabSections(sub, DOMAINS_INTERVENTION.find(d => d.id === currentDomainId) || DOMAINS_INTERVENTION[0], undefined, 'formation')}
-            defaultTabId="objectifs"
-            scrollLinks={sub.imageUrl ? { description: `formation-axis-description-${sIdx}` } : undefined}
-            activeTabId={cardTabId}
-            onTabChange={setCardTabId}
-            onActionClick={() => setCardTabId('sinscrire')}
-            actionLabel="S'inscrire / Devis"
-          />
-        </div>
+            </DetailHeader>
+          ) : undefined}
+          description={sub.presentationService || sub.description}
+          sections={buildAccompanimentTabSections(sub, DOMAINS_INTERVENTION.find(d => d.id === currentDomainId) || DOMAINS_INTERVENTION[0], undefined, 'formation')}
+          defaultTabId="objectifs"
+          scrollLinks={sub.imageUrl ? { description: `formation-axis-description-${sIdx}` } : undefined}
+          activeTabId={cardTabId}
+          onTabChange={setCardTabId}
+          onActionClick={() => setCardTabId('sinscrire')}
+          actionLabel="S'inscrire / Devis"
+          borderless={true}
+        />
       </div>
     );
   }

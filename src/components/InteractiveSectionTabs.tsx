@@ -32,6 +32,8 @@ interface InteractiveSectionTabsProps {
   onActionClick?: () => void;
   actionLabel?: string;
   borderless?: boolean;
+  /** Shown above the details, left of the menu (photo, title, description, offers…): the menu then starts at the top of the card */
+  header?: React.ReactNode;
 }
 
 export default function InteractiveSectionTabs({
@@ -45,6 +47,7 @@ export default function InteractiveSectionTabs({
   onActionClick,
   actionLabel = "S'inscrire / Demander un devis",
   borderless = false,
+  header,
 }: InteractiveSectionTabsProps) {
   const initialTab = externalActiveTabId || defaultTabId || (sections[0]?.id || 'description');
   const [internalTabId, setInternalTabId] = useState<string>(initialTab);
@@ -82,6 +85,12 @@ export default function InteractiveSectionTabs({
     // On phones the menu sits under the details: bring the chosen section into view
     if (window.innerWidth < 768 && detailsRef.current) {
       setTimeout(() => detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    } else if (header && detailsRef.current) {
+      // On computers, with a header above the details, scroll to the section when it is out of sight
+      const top = detailsRef.current.getBoundingClientRect().top;
+      if (top < menuTop - 2 || top > window.innerHeight * 0.6) {
+        setTimeout(() => window.scrollTo({ top: window.scrollY + (detailsRef.current?.getBoundingClientRect().top || 0) - menuTop, behavior: 'smooth' }), 50);
+      }
     }
   };
 
@@ -92,9 +101,12 @@ export default function InteractiveSectionTabs({
         : 'rounded-2xl sm:rounded-3xl overflow-clip border border-slate-200/70 dark:border-slate-800 shadow-md'
     }`}>
       
-      {/* Details first (left on computers, on top on phones), burgundy menu on the right / underneath */}
+      {/* Header and details first (left on computers, on top on phones), burgundy menu on the right / underneath */}
       <div className="flex flex-col md:flex-row items-stretch">
-        
+
+        <div className="@container flex-1 min-w-0 flex flex-col">
+        {header && <div className="border-b border-slate-100 dark:border-slate-800">{header}</div>}
+
         {/* LEFT COLUMN: ACTIVE SECTION DETAILS (Agrandis et adaptés à la taille de l'écran) */}
         <div ref={detailsRef} className="scroll-mt-24 flex-1 min-w-0 p-6 sm:p-8 lg:p-10 bg-white dark:bg-slate-900 flex flex-col justify-between">
           <div>
@@ -273,6 +285,7 @@ export default function InteractiveSectionTabs({
               </button>
             </div>
           )}
+        </div>
         </div>
 
         {/* RIGHT COLUMN: BURGUNDY VERTICAL MENU (#8A1A24) (Pas large, aligné à droite) */}
