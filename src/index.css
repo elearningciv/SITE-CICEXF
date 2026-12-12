@@ -35,13 +35,18 @@
 /* Base element styles live in the base layer so Tailwind utility classes
    (text-white, text-slate-300, etc.) always win without !important. */
 @layer base {
+  /* clip, not hidden: hidden turns html/body into scroll containers and stops every
+     position: sticky element (site header, section menu) from staying in view.
+     hidden stays as the fallback for browsers that do not know clip. */
   html {
     scroll-behavior: smooth;
     overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
     overflow-x: hidden;
+    overflow-x: clip;
     background-color: #f8fafc;
     color: #0f172a;
     font-size: 15px;

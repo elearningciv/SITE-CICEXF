@@ -60,6 +60,15 @@ export default function InteractiveSectionTabs({
 
   const detailsRef = useRef<HTMLDivElement>(null);
 
+  // On computers the menu stays in view while the details scroll, just under the site's sticky header
+  const [menuTop, setMenuTop] = useState(104);
+  useEffect(() => {
+    const measure = () => setMenuTop((document.querySelector('header')?.getBoundingClientRect().height || 88) + 16);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
   const handleTabClick = (sectionId: string) => {
     const target = scrollLinks?.[sectionId] && document.getElementById(scrollLinks[sectionId]);
     if (target) {
@@ -79,8 +88,8 @@ export default function InteractiveSectionTabs({
   return (
     <div className={`w-full bg-white dark:bg-slate-900 font-sans ${
       borderless
-        ? 'overflow-hidden'
-        : 'rounded-2xl sm:rounded-3xl overflow-hidden border border-slate-200/70 dark:border-slate-800 shadow-md'
+        ? 'overflow-clip'
+        : 'rounded-2xl sm:rounded-3xl overflow-clip border border-slate-200/70 dark:border-slate-800 shadow-md'
     }`}>
       
       {/* Details first (left on computers, on top on phones), burgundy menu on the right / underneath */}
@@ -268,29 +277,31 @@ export default function InteractiveSectionTabs({
 
         {/* RIGHT COLUMN: BURGUNDY VERTICAL MENU (#8A1A24) (Pas large, aligné à droite) */}
         <div className="w-full md:w-56 lg:w-64 xl:w-72 shrink-0 bg-[#8A1A24] dark:bg-[#6D141C] flex flex-col justify-start border-t md:border-t-0 md:border-l border-white/10 shadow-md">
-          <div className="py-2.5 px-4 bg-black/20 text-white/90 border-b border-white/10 text-center">
-            <span className="text-[11px] font-mono font-extrabold uppercase tracking-widest text-amber-200">
-              Rubriques &bull; Navigation
-            </span>
+          <div className="md:sticky z-10" style={{ top: menuTop }}>
+            <div className="py-2.5 px-4 bg-black/20 text-white/90 border-b border-white/10 text-center">
+              <span className="text-[11px] font-mono font-extrabold uppercase tracking-widest text-amber-200">
+                Rubriques &bull; Navigation
+              </span>
+            </div>
+            {sections.map((section) => {
+              const isActive = section.id === currentTabId;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  onClick={() => handleTabClick(section.id)}
+                  className={`w-full text-left py-3.5 sm:py-4 px-5 uppercase tracking-wider font-extrabold text-[12px] sm:text-[13px] transition-all cursor-pointer flex items-center justify-between border-b border-white/10 last:border-b-0 ${
+                    isActive
+                      ? 'bg-white text-[#0A2540] border-l-[5px] border-[#F25C05] shadow-xs'
+                      : 'text-white hover:bg-black/15 hover:text-amber-100 text-opacity-95'
+                  }`}
+                >
+                  <span className="truncate pr-1">{section.label}</span>
+                  <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform ${isActive ? 'text-[#F25C05] translate-x-1' : 'text-white/60'}`} />
+                </button>
+              );
+            })}
           </div>
-          {sections.map((section) => {
-            const isActive = section.id === currentTabId;
-            return (
-              <button
-                key={section.id}
-                type="button"
-                onClick={() => handleTabClick(section.id)}
-                className={`w-full text-left py-3.5 sm:py-4 px-5 uppercase tracking-wider font-extrabold text-[12px] sm:text-[13px] transition-all cursor-pointer flex items-center justify-between border-b border-white/10 last:border-b-0 ${
-                  isActive
-                    ? 'bg-white text-[#0A2540] border-l-[5px] border-[#F25C05] shadow-xs'
-                    : 'text-white hover:bg-black/15 hover:text-amber-100 text-opacity-95'
-                }`}
-              >
-                <span className="truncate pr-1">{section.label}</span>
-                <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform ${isActive ? 'text-[#F25C05] translate-x-1' : 'text-white/60'}`} />
-              </button>
-            );
-          })}
         </div>
 
       </div>

@@ -404,7 +404,7 @@ function SubDomainCard({ sub, sIdx, setCorpInterest, renderIcon, onClickCard, is
   if (isLarge) {
     return (
       <div
-        className="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col h-full animate-in fade-in duration-300"
+        className="bg-white dark:bg-slate-900 rounded-3xl overflow-clip border border-slate-200 dark:border-slate-800 shadow-xl flex flex-col h-full animate-in fade-in duration-300"
       >
         {/* Axis header: description left, photo right */}
         {sub.imageUrl && (
@@ -1924,7 +1924,7 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
                 return (
                   <div
                     key={domain.id}
-                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/50 dark:border-slate-800 shadow-sm overflow-hidden animate-in fade-in duration-300"
+                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/50 dark:border-slate-800 shadow-sm overflow-clip animate-in fade-in duration-300"
                   >
                     {/* Thematic Header block */}
                     <div className="bg-slate-50 dark:bg-slate-900 p-6 sm:p-8 relative overflow-hidden border-b border-slate-200 dark:border-slate-800">

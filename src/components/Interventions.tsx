@@ -392,7 +392,7 @@ export default function Interventions({
                       {/* Selected specialty full-width card */}
                       <div
                         id={`sub-point-card-${selectedDomainObj.id}-${sIdx}`}
-                        className="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-2xl space-y-0"
+                        className="bg-white dark:bg-slate-900 rounded-3xl overflow-clip border border-slate-200/90 dark:border-slate-800 shadow-2xl space-y-0"
                       >
                         {/* Axis header: description left, photo right */}
                         {finalImageUrl && (
