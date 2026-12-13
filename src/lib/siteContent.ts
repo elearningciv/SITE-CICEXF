@@ -3,7 +3,7 @@ import type { Testimonial } from '../types';
 
 /**
  * Public content of the site (formations, accompagnements, réalisations, actualités, partenaires,
- * témoignages, catalogue, état des certifications e-learning).
+ * témoignages, catalogue, état des certifications e-learning, offres de recrutement).
  *
  * Visitors never read the Firestore database for it: they read one copy kept up to date by the
  * `siteContent` Cloud Function (the database is limited to a small free daily read allowance,
@@ -29,6 +29,8 @@ export interface SiteContent {
   testimonials: Testimonial[];
   catalogue: PublicCatalogueMeta | null;
   elearningCourses: Record<string, string>;
+  /** Offres de recrutement publiées (ouvertes ou clôturées) */
+  recrutement?: any[];
 }
 
 const CACHE_KEY = 'cicexf_site_content';

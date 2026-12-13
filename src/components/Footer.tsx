@@ -105,6 +105,11 @@ export default function Footer({
                 </button>
               </li>
               <li>
+                <button onClick={() => handleLinkClick('recrutement')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                  Recrutement
+                </button>
+              </li>
+              <li>
                 <button onClick={() => handleLinkClick('partners')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Espace Partenaires
                 </button>

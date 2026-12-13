@@ -176,6 +176,14 @@ async function rebuild(reason) {
   const courses = await db.collection('elearning_courses').get();
   content.elearningCourses = Object.fromEntries(courses.docs.map((d) => [d.id, d.data().status])
     .filter(([, st]) => ['open', 'closed', 'deleted'].includes(st)));
+  // Offres de recrutement publiées (les brouillons restent dans l'administration)
+  const offres = await db.collection('recrutement_offres').get();
+  content.recrutement = offres.docs
+    .map((d) => {
+      const { clotureLe, ...o } = d.data();
+      return { id: d.id, ...serialize(o) };
+    })
+    .filter((o) => o.statut === 'ouverte' || o.statut === 'cloturee');
 
   await bucket().file(CONTENT_PATH).save(JSON.stringify(content), {
     resumable: false, contentType: 'application/json; charset=utf-8', metadata: { cacheControl: 'no-cache' }
@@ -270,6 +278,7 @@ exports.siteBlogChanged = contentTrigger('blog_posts/{id}');
 exports.sitePartnersChanged = contentTrigger('partners/{id}');
 exports.siteSettingsChanged = contentTrigger('app_settings/{id}');
 exports.siteCoursesChanged = contentTrigger('elearning_courses/{id}');
+exports.siteRecrutementChanged = contentTrigger('recrutement_offres/{id}');
 
 // ---------------------------------------------------------------------------------------------
 // Public endpoint

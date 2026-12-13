@@ -11,5 +11,8 @@
       "codebase": "cicexf",
       "ignore": ["node_modules", ".git", "*.log"]
     }
-  ]
+  ],
+  "storage": {
+    "rules": "storage.rules"
+  }
 }

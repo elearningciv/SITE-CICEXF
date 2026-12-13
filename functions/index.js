@@ -18,7 +18,7 @@ exports.certificateMail = require('./certificateMail').certificateMail;
 // les visiteurs ne lisent plus la base Firestore, dont le quota gratuit quotidien est limité
 const site = require('./siteContent');
 for (const name of ['siteContent', 'siteFormationsChanged', 'siteAccompagnementsChanged', 'siteRealisationsChanged',
-  'siteBlogChanged', 'sitePartnersChanged', 'siteSettingsChanged', 'siteCoursesChanged']) exports[name] = site[name];
+  'siteBlogChanged', 'sitePartnersChanged', 'siteSettingsChanged', 'siteCoursesChanged', 'siteRecrutementChanged']) exports[name] = site[name];
 
 // Facebook & Instagram : prospects des publicités à formulaire et réponses d'ADI aux messages
 // (à déployer seulement après avoir enregistré les codes META_* : voir le guide dans l'administration)

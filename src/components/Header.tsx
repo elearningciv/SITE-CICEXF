@@ -485,7 +485,7 @@ export default function Header({
                     onClick={() => handleNavClick('news')}
                     aria-haspopup="true"
                     className={`px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 flex items-center space-x-1 ${
-                      activeTab === 'news' || activeTab === 'realisations'
+                      activeTab === 'news' || activeTab === 'realisations' || activeTab === 'recrutement'
                         ? 'bg-red-600 text-white shadow-md scale-105'
                         : 'bg-red-500/10 text-red-200 border border-red-500/30 hover:bg-red-500/25 hover:text-white hover:scale-105 active:scale-95'
                     }`}
@@ -507,6 +507,13 @@ export default function Header({
                         className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'realisations' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
                       >
                         Nos réalisations
+                      </button>
+                      <button
+                        id="nav-recrutement"
+                        onClick={() => handleNavClick('recrutement')}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'recrutement' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
+                      >
+                        Recrutement
                       </button>
                     </div>
                   </div>
@@ -697,7 +704,7 @@ export default function Header({
             <button
               onClick={() => setMobileGroup(g => (g === 'news' ? null : 'news'))}
               aria-expanded={mobileGroup === 'news'}
-              className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'news' || activeTab === 'realisations' ? 'bg-red-600 text-white' : 'text-red-700 dark:text-red-300 bg-red-500/10'}`}
+              className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'news' || activeTab === 'realisations' || activeTab === 'recrutement' ? 'bg-red-600 text-white' : 'text-red-700 dark:text-red-300 bg-red-500/10'}`}
             >
               <span>Actualités</span>
               <ChevronDown className={`w-4 h-4 transition-transform ${mobileGroup === 'news' ? 'rotate-180' : ''}`} />
@@ -706,6 +713,7 @@ export default function Header({
               <div className="nav-dd-m">
                 <button onClick={() => handleNavClick('news')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'news' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Actualités & publications</button>
                 <button onClick={() => handleNavClick('realisations')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'realisations' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Nos réalisations</button>
+                <button onClick={() => handleNavClick('recrutement')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'recrutement' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Recrutement</button>
               </div>
             )}
             <button

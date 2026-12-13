@@ -32,6 +32,7 @@ const TAB_LABELS: Record<string, string> = {
   elearning: 'E-learning',
   realisations: 'Réalisations',
   news: 'Actualités',
+  recrutement: 'Recrutement',
   catalogue: 'Catalogue',
   contact: 'Contact'
 };
@@ -45,6 +46,7 @@ const TAB_PATHS: Record<string, string> = {
   elearning: '/e-learning',
   realisations: '/realisations',
   news: '/actualites',
+  recrutement: '/recrutement',
   catalogue: '/catalogue',
   partners: '/partenaires',
   contact: '/contact',
@@ -66,6 +68,7 @@ const Catalogue = lazy(() => import('./components/Catalogue'));
 const ELearning = lazy(() => import('./components/elearning/ELearning'));
 const Privacy = lazy(() => import('./components/Privacy'));
 const News = lazy(() => import('./components/News'));
+const Recrutement = lazy(() => import('./components/Recrutement'));
 const Contact = lazy(() => import('./components/Contact'));
 const Partners = lazy(() => import('./components/Partners'));
 const AdilineChatbot = lazy(() => import('./components/AdilineChatbot'));
@@ -569,6 +572,8 @@ export default function App() {
         return <Realisations selectedDomainId={selectedDomainId} setSelectedDomainId={setSelectedDomainId} setActiveTab={setActiveTab} projects={realisations} />;
       case 'news':
         return <News blogPosts={blogPosts} formations={formations} />;
+      case 'recrutement':
+        return <Recrutement setActiveTab={setActiveTab} />;
       case 'partners':
         return <Partners partners={partners} />;
       case 'confidentialite':

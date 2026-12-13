@@ -1,0 +1,611 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle, Briefcase, CalendarClock, Check, Copy, Download, Eye, FileSpreadsheet, FileText, Inbox, Loader2,
+  Lock, Mail, Pencil, Phone, Plus, RefreshCw, Trash2, Unlock, UploadCloud, Users, X
+} from 'lucide-react';
+import {
+  acceptAttr, changerStatutCandidature, chargerCandidatures, CONTRATS, dateLongue, ecouterOffres, enregistrerOffre,
+  EXT_ANNEXES, extensionOf, finDateLimite, formatTaille, lienFichier, lienOffre, MAX_ANNEXE, nouvelIdOffre,
+  offreOuverte, STATUT_LABEL, STATUTS_CANDIDATURE, supprimerCandidature, supprimerFichier, supprimerOffre,
+  televerserAnnexe, verifierFichier,
+  type AnnexeOffre, type Candidature, type OffreRecrutement, type StatutCandidature, type StatutOffre
+} from '../lib/recrutement';
+
+/** Onglet d'administration « Recrutement » : offres (avec annexes) et candidatures reçues */
+export default function AdminRecrutement() {
+  const [vue, setVue] = useState<'offres' | 'candidatures'>('offres');
+  const [offres, setOffres] = useState<OffreRecrutement[] | null>(null);
+  const [erreurOffres, setErreurOffres] = useState('');
+  const [candidatures, setCandidatures] = useState<Candidature[] | null>(null);
+  const [erreurCand, setErreurCand] = useState('');
+  const [chargementCand, setChargementCand] = useState(false);
+  const [filtreOffre, setFiltreOffre] = useState('');
+  const [edition, setEdition] = useState<{ offre: OffreRecrutement; nouvelle: boolean } | null>(null);
+  const [info, setInfo] = useState('');
+
+  useEffect(() => ecouterOffres(
+    (o) => { setOffres(o); setErreurOffres(''); },
+    (e) => { console.error('Offres de recrutement :', e); setErreurOffres('Les offres ne peuvent pas être chargées. Vérifiez votre connexion administrateur, puis rechargez la page.'); setOffres([]); }
+  ), []);
+
+  const charger = async () => {
+    setChargementCand(true); setErreurCand('');
+    try { setCandidatures(await chargerCandidatures()); }
+    catch (e) { console.error('Candidatures :', e); setErreurCand('Les candidatures ne peuvent pas être chargées. Réessayez.'); }
+    finally { setChargementCand(false); }
+  };
+  useEffect(() => { charger(); }, []);
+
+  useEffect(() => { if (!info) return; const t = setTimeout(() => setInfo(''), 3500); return () => clearTimeout(t); }, [info]);
+
+  const parOffre = useMemo(() => {
+    const m: Record<string, { total: number; nouvelles: number }> = {};
+    for (const c of candidatures || []) {
+      const x = (m[c.offreId] ||= { total: 0, nouvelles: 0 });
+      x.total++; if (c.statut === 'Nouvelle') x.nouvelles++;
+    }
+    return m;
+  }, [candidatures]);
+  const nouvelles = (candidatures || []).filter(c => c.statut === 'Nouvelle').length;
+
+  const copier = async (texte: string, message: string) => {
+    try { await navigator.clipboard.writeText(texte); setInfo(message); }
+    catch { window.prompt('Copiez ce lien :', texte); }
+  };
+
+  const nouvelleOffre = () => setEdition({
+    nouvelle: true,
+    offre: { id: '', titre: '', reference: '', lieu: 'Abidjan, Côte d\'Ivoire', contrat: '', dateLimite: '', description: '', dossier: '', statut: 'ouverte', annexes: [], publieLe: '', majLe: '' }
+  });
+
+  if (edition) {
+    return (
+      <EditeurOffre
+        initiale={edition.offre}
+        nouvelle={edition.nouvelle}
+        onFermer={(message) => { setEdition(null); if (message) setInfo(message); }}
+        onCopier={copier}
+      />
+    );
+  }
+
+  return (
+    <div className="p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+          <button onClick={() => setVue('offres')} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer ${vue === 'offres' ? 'bg-white text-slate-900 shadow dark:bg-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+            <Briefcase className="h-4 w-4" /> Offres {offres ? `(${offres.length})` : ''}
+          </button>
+          <button onClick={() => setVue('candidatures')} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer ${vue === 'candidatures' ? 'bg-white text-slate-900 shadow dark:bg-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+            <Inbox className="h-4 w-4" /> Candidatures {candidatures ? `(${candidatures.length})` : ''}
+            {nouvelles > 0 && <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-black text-white">{nouvelles} nouvelle{nouvelles > 1 ? 's' : ''}</span>}
+          </button>
+        </div>
+        {vue === 'offres' ? (
+          <button onClick={nouvelleOffre} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-emerald px-4 py-2.5 text-xs font-bold text-white hover:bg-brand-emerald-dark cursor-pointer">
+            <Plus className="h-4 w-4" /> Nouvelle offre
+          </button>
+        ) : (
+          <button onClick={charger} disabled={chargementCand} className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer">
+            <RefreshCw className={`h-4 w-4 ${chargementCand ? 'animate-spin' : ''}`} /> Actualiser
+          </button>
+        )}
+      </div>
+
+      {info && <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{info}</p>}
+
+      {vue === 'offres' ? (
+        <ListeOffres
+          offres={offres}
+          erreur={erreurOffres}
+          parOffre={parOffre}
+          onModifier={(o) => setEdition({ offre: o, nouvelle: false })}
+          onCopier={copier}
+          onVoirCandidatures={(id) => { setFiltreOffre(id); setVue('candidatures'); }}
+          onInfo={setInfo}
+        />
+      ) : (
+        <ListeCandidatures
+          candidatures={candidatures}
+          setCandidatures={setCandidatures}
+          erreur={erreurCand}
+          offres={offres || []}
+          filtreOffre={filtreOffre}
+          setFiltreOffre={setFiltreOffre}
+          onInfo={setInfo}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offres
+
+const IconeFichier = ({ name, className }: { name: string; className?: string }) =>
+  ['xls', 'xlsx', 'ods'].includes(extensionOf(name)) ? <FileSpreadsheet className={className} /> : <FileText className={className} />;
+
+function BadgeOffre({ offre }: { offre: OffreRecrutement }) {
+  const expiree = offre.statut === 'ouverte' && !offreOuverte(offre);
+  const style = offre.statut === 'brouillon' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+    : offre.statut === 'cloturee' || expiree ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300';
+  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${style}`}>{expiree ? 'Date limite passée' : STATUT_LABEL[offre.statut]}</span>;
+}
+
+function ListeOffres({ offres, erreur, parOffre, onModifier, onCopier, onVoirCandidatures, onInfo }: {
+  offres: OffreRecrutement[] | null;
+  erreur: string;
+  parOffre: Record<string, { total: number; nouvelles: number }>;
+  onModifier: (o: OffreRecrutement) => void;
+  onCopier: (texte: string, message: string) => void;
+  onVoirCandidatures: (id: string) => void;
+  onInfo: (m: string) => void;
+}) {
+  const [occupe, setOccupe] = useState('');
+  const [erreurAction, setErreurAction] = useState('');
+
+  const basculer = async (o: OffreRecrutement) => {
+    const statut: StatutOffre = o.statut === 'ouverte' ? 'cloturee' : 'ouverte';
+    setOccupe(o.id); setErreurAction('');
+    try { await enregistrerOffre({ ...o, statut }); onInfo(statut === 'ouverte' ? 'Offre ouverte aux candidatures.' : 'Offre clôturée : elle reste visible, sans formulaire de candidature.'); }
+    catch (e) { console.error(e); setErreurAction('Modification impossible. Réessayez.'); }
+    finally { setOccupe(''); }
+  };
+
+  const supprimer = async (o: OffreRecrutement) => {
+    if (!window.confirm(`Supprimer l'offre « ${o.titre} » et ses documents ? Elle disparaîtra du site. Les candidatures déjà reçues restent consultables.`)) return;
+    setOccupe(o.id); setErreurAction('');
+    try { await supprimerOffre(o); onInfo('Offre supprimée.'); }
+    catch (e) { console.error(e); setErreurAction('Suppression impossible. Réessayez.'); }
+    finally { setOccupe(''); }
+  };
+
+  if (!offres) return <div className="h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />;
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        Les offres ouvertes ou clôturées apparaissent dans l'onglet « Actualités › Recrutement » du site, environ une minute après leur enregistrement.
+        Chaque offre a son lien à partager ; chaque document joint a aussi son lien de téléchargement direct.
+      </p>
+      {erreur && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreur}</p>}
+      {erreurAction && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreurAction}</p>}
+      {offres.length === 0 && !erreur && (
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          Aucune offre pour le moment. Cliquez sur « Nouvelle offre » pour publier votre premier recrutement.
+        </p>
+      )}
+      {offres.map(o => {
+        const n = parOffre[o.id];
+        return (
+          <div key={o.id} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <BadgeOffre offre={o} />
+                  {o.reference && <span className="text-xs font-semibold text-slate-500">Réf. {o.reference}</span>}
+                </div>
+                <p className="mt-1 font-bold text-slate-900 dark:text-white">{o.titre || 'Sans titre'}</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {[o.lieu, o.contrat, o.dateLimite ? `date limite : ${dateLongue(o.dateLimite)}` : 'sans date limite'].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button onClick={() => onVoirCandidatures(o.id)} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+                  <Users className="h-4 w-4" /> {n?.total || 0} candidature{(n?.total || 0) > 1 ? 's' : ''}
+                  {n?.nouvelles ? <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-black text-white">{n.nouvelles}</span> : null}
+                </button>
+                <button onClick={() => onCopier(lienOffre(o.id), "Lien de l'offre copié : collez-le dans vos messages et publications.")} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-brand-blue hover:bg-blue-50 dark:text-sky-300 dark:hover:bg-slate-800 cursor-pointer">
+                  <Copy className="h-4 w-4" /> Lien de l'offre
+                </button>
+                <a href={lienOffre(o.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+                  <Eye className="h-4 w-4" /> Voir
+                </a>
+                <button onClick={() => onModifier(o)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer">
+                  <Pencil className="h-4 w-4" /> Modifier
+                </button>
+                {o.statut !== 'brouillon' && (
+                  <button onClick={() => basculer(o)} disabled={occupe === o.id} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer">
+                    {o.statut === 'ouverte' ? <><Lock className="h-4 w-4" /> Clôturer</> : <><Unlock className="h-4 w-4" /> Rouvrir</>}
+                  </button>
+                )}
+                <button onClick={() => supprimer(o)} disabled={occupe === o.id} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
+                  {occupe === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Supprimer
+                </button>
+              </div>
+            </div>
+            {o.annexes.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {o.annexes.map(a => (
+                  <li key={a.id} className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 py-1 pl-2.5 pr-1 text-xs dark:bg-slate-800/60">
+                    <IconeFichier name={a.name} className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <span className="truncate font-semibold text-slate-700 dark:text-slate-300" title={a.name}>{a.name}</span>
+                    <button onClick={() => onCopier(a.url, `Lien de téléchargement de « ${a.name} » copié.`)} title="Copier le lien de téléchargement" className="rounded-md p-1 text-brand-blue hover:bg-white dark:text-sky-300 dark:hover:bg-slate-700 cursor-pointer">
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function EditeurOffre({ initiale, nouvelle, onFermer, onCopier }: {
+  initiale: OffreRecrutement;
+  nouvelle: boolean;
+  onFermer: (message?: string) => void;
+  onCopier: (texte: string, message: string) => void;
+}) {
+  const [offre, setOffre] = useState<OffreRecrutement>(initiale);
+  // Dossier des annexes, fixé dès l'ouverture ; l'identifiant (et le lien) d'une nouvelle offre est tiré de son intitulé à l'enregistrement
+  const [dossier] = useState(() => initiale.id || nouvelIdOffre('offre'));
+  const [envois, setEnvois] = useState<{ name: string; pct: number }[]>([]);
+  const [ajoutees, setAjoutees] = useState<string[]>([]);
+  const [retirees, setRetirees] = useState<AnnexeOffre[]>([]);
+  const [erreurs, setErreurs] = useState<string[]>([]);
+  const [enregistrement, setEnregistrement] = useState(false);
+
+  const set = <K extends keyof OffreRecrutement>(k: K, v: OffreRecrutement[K]) => setOffre(o => ({ ...o, [k]: v }));
+  const enCours = envois.length > 0;
+
+  const ajouterFichiers = async (liste: FileList | null) => {
+    if (!liste) return;
+    const fichiers = Array.from(liste);
+    const rejets: string[] = [];
+    const bons = fichiers.filter(f => { const e = verifierFichier(f, EXT_ANNEXES, MAX_ANNEXE); if (e) rejets.push(e); return !e; });
+    setErreurs(rejets);
+    for (const f of bons) {
+      setEnvois(v => [...v, { name: f.name, pct: 0 }]);
+      try {
+        const a = await televerserAnnexe(dossier, f, (pct) => setEnvois(v => v.map(x => (x.name === f.name ? { ...x, pct } : x))));
+        setOffre(o => ({ ...o, annexes: [...o.annexes, a] }));
+        setAjoutees(v => [...v, a.path]);
+      } catch (e) {
+        setErreurs(v => [...v, e instanceof Error ? e.message : `« ${f.name} » n'a pas pu être envoyé.`]);
+      } finally {
+        setEnvois(v => v.filter(x => x.name !== f.name));
+      }
+    }
+  };
+
+  const retirer = (a: AnnexeOffre) => {
+    setOffre(o => ({ ...o, annexes: o.annexes.filter(x => x.id !== a.id) }));
+    if (ajoutees.includes(a.path)) { supprimerFichier(a.path).catch(() => {}); setAjoutees(v => v.filter(p => p !== a.path)); }
+    else setRetirees(v => [...v, a]);
+  };
+
+  const deplacer = (i: number, d: -1 | 1) => setOffre(o => {
+    const a = [...o.annexes]; const j = i + d;
+    if (j < 0 || j >= a.length) return o;
+    [a[i], a[j]] = [a[j], a[i]];
+    return { ...o, annexes: a };
+  });
+
+  const annuler = async () => {
+    if (enCours) return;
+    if (ajoutees.length && !window.confirm('Abandonner les modifications ? Les documents ajoutés seront supprimés.')) return;
+    for (const p of ajoutees) await supprimerFichier(p).catch(() => {});
+    onFermer();
+  };
+
+  const enregistrer = async () => {
+    const e: string[] = [];
+    if (!offre.titre.trim()) e.push("Indiquez l'intitulé du poste.");
+    if (offre.dateLimite && !finDateLimite(offre.dateLimite)) e.push('La date limite est invalide.');
+    setErreurs(e);
+    if (e.length) return;
+    setEnregistrement(true);
+    const id = offre.id || nouvelIdOffre(offre.titre);
+    try {
+      await enregistrerOffre({ ...offre, id });
+      for (const a of retirees) await supprimerFichier(a.path).catch(() => {});
+      onFermer(offre.statut === 'brouillon'
+        ? 'Brouillon enregistré : il n\'est pas visible sur le site.'
+        : `Offre enregistrée : elle apparaît sur le site d'ici une minute. Lien : ${lienOffre(id)}`);
+    } catch (err) {
+      console.error('Enregistrement de l\'offre :', err);
+      setErreurs(["L'offre n'a pas pu être enregistrée. Vérifiez votre connexion administrateur, puis réessayez."]);
+    } finally {
+      setEnregistrement(false);
+    }
+  };
+
+  const dateDepassee = offre.statut === 'ouverte' && !!offre.dateLimite && !offreOuverte(offre);
+  const champ = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
+  const label = 'mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300';
+
+  return (
+    <div className="p-4 sm:p-5 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">{nouvelle ? 'Nouvelle offre de recrutement' : "Modifier l'offre"}</h3>
+        {!nouvelle && (
+          <button onClick={() => onCopier(lienOffre(offre.id), "Lien de l'offre copié.")} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-brand-blue hover:bg-blue-50 dark:text-sky-300 dark:hover:bg-slate-800 cursor-pointer">
+            <Copy className="h-4 w-4" /> Copier le lien de l'offre
+          </button>
+        )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="md:col-span-2">
+          <label className={label} htmlFor="off-titre">Intitulé du poste *</label>
+          <input id="off-titre" className={champ} value={offre.titre} onChange={e => set('titre', e.target.value)} maxLength={180} placeholder="Ex. : Consultant(e) en suivi-évaluation de projets" />
+        </div>
+        <div>
+          <label className={label} htmlFor="off-ref">Référence</label>
+          <input id="off-ref" className={champ} value={offre.reference} onChange={e => set('reference', e.target.value)} maxLength={60} placeholder="Ex. : CICEXF/REC/2027-01" />
+        </div>
+        <div>
+          <label className={label} htmlFor="off-lieu">Lieu</label>
+          <input id="off-lieu" className={champ} value={offre.lieu} onChange={e => set('lieu', e.target.value)} maxLength={120} />
+        </div>
+        <div>
+          <label className={label} htmlFor="off-contrat">Type de contrat</label>
+          <input id="off-contrat" className={champ} list="off-contrats" value={offre.contrat} onChange={e => set('contrat', e.target.value)} maxLength={80} placeholder="Choisissez ou saisissez" />
+          <datalist id="off-contrats">{CONTRATS.map(c => <option key={c} value={c} />)}</datalist>
+        </div>
+        <div>
+          <label className={label} htmlFor="off-date">Date limite de candidature</label>
+          <input id="off-date" type="date" className={champ} value={offre.dateLimite} onChange={e => set('dateLimite', e.target.value)} />
+          <p className="mt-1 text-[11px] text-slate-500">Le formulaire de candidature se ferme automatiquement après ce jour.</p>
+        </div>
+        <div className="md:col-span-2">
+          <label className={label} htmlFor="off-desc">Description du poste</label>
+          <textarea id="off-desc" className={`${champ} min-h-[180px]`} value={offre.description} onChange={e => set('description', e.target.value)} maxLength={20000}
+            placeholder={"Contexte, missions, profil recherché, conditions…\n\nLaissez une ligne vide entre deux paragraphes. Commencez une ligne par « - » pour une liste à puces."} />
+        </div>
+        <div className="md:col-span-2">
+          <label className={label} htmlFor="off-dossier">Pièces à fournir par les candidats</label>
+          <textarea id="off-dossier" className={`${champ} min-h-[100px]`} value={offre.dossier} onChange={e => set('dossier', e.target.value)} maxLength={5000}
+            placeholder={"- CV actualisé\n- Lettre de motivation\n- Formulaire de candidature (annexe) dûment rempli"} />
+        </div>
+      </div>
+
+      <div>
+        <p className={label}>Documents de l'offre (fiche de poste, termes de référence, formulaires Word ou Excel…)</p>
+        {offre.annexes.length > 0 && (
+          <ul className="mb-3 space-y-2">
+            {offre.annexes.map((a, i) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-800">
+                <span className="flex min-w-0 items-center gap-2">
+                  <IconeFichier name={a.name} className="h-4 w-4 shrink-0 text-red-700 dark:text-red-300" />
+                  <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-200" title={a.name}>{a.name}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{a.type} · {formatTaille(a.size)}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <button onClick={() => deplacer(i, -1)} disabled={i === 0} title="Monter" className="rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800 cursor-pointer">↑</button>
+                  <button onClick={() => deplacer(i, 1)} disabled={i === offre.annexes.length - 1} title="Descendre" className="rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800 cursor-pointer">↓</button>
+                  <button onClick={() => onCopier(a.url, `Lien de téléchargement de « ${a.name} » copié.`)} title="Copier le lien de téléchargement" className="rounded-lg p-1.5 text-brand-blue hover:bg-blue-50 dark:text-sky-300 dark:hover:bg-slate-800 cursor-pointer"><Copy className="h-4 w-4" /></button>
+                  <a href={a.url} title="Télécharger" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><Download className="h-4 w-4" /></a>
+                  <button onClick={() => retirer(a)} title="Retirer" className="rounded-lg p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"><X className="h-4 w-4" /></button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {envois.map(x => (
+          <p key={x.name} className="mb-2 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <Loader2 className="h-4 w-4 animate-spin" /> {x.name} : envoi {x.pct} %
+          </p>
+        ))}
+        <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 p-5 text-center hover:border-brand-emerald dark:border-slate-700">
+          <UploadCloud className="h-7 w-7 text-brand-emerald" />
+          <span className="text-sm font-bold text-slate-900 dark:text-white">Ajouter des documents</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">PDF, Word, Excel, PowerPoint, OpenDocument · {formatTaille(MAX_ANNEXE)} maximum par fichier</span>
+          <input type="file" multiple accept={acceptAttr(EXT_ANNEXES)} onChange={e => { ajouterFichiers(e.target.files); e.target.value = ''; }} className="hidden" />
+        </label>
+      </div>
+
+      <div>
+        <p className={label}>Publication</p>
+        <div className="flex flex-wrap gap-2">
+          {(['ouverte', 'brouillon', 'cloturee'] as StatutOffre[]).map(s => (
+            <button key={s} onClick={() => set('statut', s)} className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ring-1 cursor-pointer ${offre.statut === s ? 'bg-brand-blue text-white ring-brand-blue' : 'text-slate-700 ring-slate-300 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'}`}>
+              {offre.statut === s && <Check className="h-3.5 w-3.5" />}
+              {s === 'ouverte' ? 'Publiée, candidatures ouvertes' : s === 'brouillon' ? 'Brouillon (non visible)' : 'Publiée, candidatures closes'}
+            </button>
+          ))}
+        </div>
+        {dateDepassee && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+            <CalendarClock className="h-4 w-4" /> La date limite est passée : l'offre s'affichera comme clôturée tant que vous ne la reportez pas.
+          </p>
+        )}
+      </div>
+
+      {erreurs.length > 0 && (
+        <ul className="space-y-1 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          {erreurs.map((e, i) => <li key={i} className="flex items-start gap-1.5"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {e}</li>)}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <button onClick={annuler} disabled={enCours || enregistrement} className="rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer">Annuler</button>
+        <button onClick={enregistrer} disabled={enCours || enregistrement} className="inline-flex items-center gap-2 rounded-xl bg-brand-emerald px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-emerald-dark disabled:opacity-60 cursor-pointer">
+          {enregistrement ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          {enCours ? 'Envoi des documents…' : "Enregistrer l'offre"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Candidatures
+
+const STYLE_STATUT: Record<StatutCandidature, string> = {
+  'Nouvelle': 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300',
+  "En cours d'examen": 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+  'Présélectionnée': 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300',
+  'Retenue': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
+  'Non retenue': 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+};
+
+const csv = (v: string) => `"${v.replace(/"/g, '""')}"`;
+
+function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filtreOffre, setFiltreOffre, onInfo }: {
+  candidatures: Candidature[] | null;
+  setCandidatures: React.Dispatch<React.SetStateAction<Candidature[] | null>>;
+  erreur: string;
+  offres: OffreRecrutement[];
+  filtreOffre: string;
+  setFiltreOffre: (id: string) => void;
+  onInfo: (m: string) => void;
+}) {
+  const [filtreStatut, setFiltreStatut] = useState('');
+  const [recherche, setRecherche] = useState('');
+  const [ouverte, setOuverte] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState('');
+  const [erreurAction, setErreurAction] = useState('');
+
+  // Offres citées par les candidatures, même supprimées depuis
+  const choixOffres = useMemo(() => {
+    const m = new Map<string, string>(offres.map(o => [o.id, o.titre]));
+    for (const c of candidatures || []) if (!m.has(c.offreId)) m.set(c.offreId, `${c.offreTitre} (offre supprimée)`);
+    return Array.from(m.entries());
+  }, [offres, candidatures]);
+
+  const liste = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    return (candidatures || []).filter(c =>
+      (!filtreOffre || c.offreId === filtreOffre)
+      && (!filtreStatut || c.statut === filtreStatut)
+      && (!q || `${c.nom} ${c.prenoms} ${c.email} ${c.telephone} ${c.ville}`.toLowerCase().includes(q)));
+  }, [candidatures, filtreOffre, filtreStatut, recherche]);
+
+  const changerStatut = async (c: Candidature, statut: StatutCandidature) => {
+    setOccupe(c.id); setErreurAction('');
+    try {
+      await changerStatutCandidature(c.id, statut);
+      setCandidatures(v => (v || []).map(x => (x.id === c.id ? { ...x, statut } : x)));
+    } catch (e) { console.error(e); setErreurAction('Le statut n\'a pas pu être modifié. Réessayez.'); }
+    finally { setOccupe(''); }
+  };
+
+  const supprimer = async (c: Candidature) => {
+    if (!window.confirm(`Supprimer définitivement la candidature de ${c.prenoms} ${c.nom} et ses ${c.fichiers.length} document(s) ? Cette action est irréversible.`)) return;
+    setOccupe(c.id); setErreurAction('');
+    try { await supprimerCandidature(c); setCandidatures(v => (v || []).filter(x => x.id !== c.id)); onInfo('Candidature supprimée.'); }
+    catch (e) { console.error(e); setErreurAction('Suppression impossible. Réessayez.'); }
+    finally { setOccupe(''); }
+  };
+
+  const telecharger = async (path: string) => {
+    setErreurAction('');
+    try {
+      const url = await lienFichier(path);
+      const a = document.createElement('a');
+      a.href = url; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) {
+      console.error('Téléchargement :', e);
+      setErreurAction('Ce document ne peut pas être téléchargé. Vérifiez votre connexion administrateur, puis réessayez.');
+    }
+  };
+
+  const exporter = () => {
+    const lignes = [
+      ['Date', 'Offre', 'Nom', 'Prénoms', 'E-mail', 'Téléphone', 'Ville / pays', 'Statut', 'Documents', 'Message'],
+      ...liste.map(c => [
+        c.createdAt ? c.createdAt.toLocaleString('fr-FR') : '', c.offreTitre, c.nom, c.prenoms, c.email, c.telephone, c.ville, c.statut,
+        c.fichiers.map(f => f.name).join(' ; '), c.message
+      ])
+    ];
+    const blob = new Blob(['﻿' + lignes.map(l => l.map(v => csv(String(v))).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `candidatures-cicexf-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  };
+
+  if (!candidatures) {
+    return erreur
+      ? <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreur}</p>
+      : <div className="h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />;
+  }
+
+  const select = 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={filtreOffre} onChange={e => setFiltreOffre(e.target.value)} className={`${select} max-w-full sm:max-w-xs`}>
+          <option value="">Toutes les offres</option>
+          {choixOffres.map(([id, titre]) => <option key={id} value={id}>{titre}</option>)}
+        </select>
+        <select value={filtreStatut} onChange={e => setFiltreStatut(e.target.value)} className={select}>
+          <option value="">Tous les statuts</option>
+          {STATUTS_CANDIDATURE.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <input value={recherche} onChange={e => setRecherche(e.target.value)} placeholder="Rechercher un nom, un e-mail…" className={`${select} min-w-[200px] flex-1`} />
+        <button onClick={exporter} disabled={!liste.length} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer">
+          <Download className="h-4 w-4" /> Exporter la liste (Excel)
+        </button>
+      </div>
+
+      {erreur && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreur}</p>}
+      {erreurAction && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreurAction}</p>}
+
+      {liste.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          {candidatures.length ? 'Aucune candidature ne correspond à ces filtres.' : 'Aucune candidature reçue pour le moment.'}
+        </p>
+      )}
+
+      {liste.map(c => (
+        <div key={c.id} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${STYLE_STATUT[c.statut]}`}>{c.statut}</span>
+                <span className="text-xs text-slate-500">{c.createdAt ? c.createdAt.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
+              </div>
+              <p className="mt-1 font-bold text-slate-900 dark:text-white">{c.prenoms} {c.nom}</p>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">{c.offreTitre}</p>
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                <a href={`mailto:${c.email}`} className="inline-flex items-center gap-1 font-semibold text-brand-blue hover:underline dark:text-sky-300"><Mail className="h-3.5 w-3.5" /> {c.email}</a>
+                {c.telephone && <a href={`tel:${c.telephone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1 font-semibold text-brand-blue hover:underline dark:text-sky-300"><Phone className="h-3.5 w-3.5" /> {c.telephone}</a>}
+                {c.ville && <span className="text-slate-500">{c.ville}</span>}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={c.statut} disabled={occupe === c.id} onChange={e => changerStatut(c, e.target.value as StatutCandidature)} className={select} aria-label="Statut de la candidature">
+                {STATUTS_CANDIDATURE.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <button onClick={() => supprimer(c)} disabled={occupe === c.id} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer">
+                {occupe === c.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Supprimer
+              </button>
+            </div>
+          </div>
+
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {c.fichiers.map(f => (
+              <li key={f.path}>
+                <button onClick={() => telecharger(f.path)} title={`Télécharger ${f.name}`} className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
+                  <IconeFichier name={f.name} className="h-3.5 w-3.5 shrink-0 text-red-700 dark:text-red-300" />
+                  <span className="max-w-[240px] truncate">{f.name}</span>
+                  <span className="shrink-0 text-slate-500">{formatTaille(f.size)}</span>
+                  <Download className="h-3.5 w-3.5 shrink-0 text-brand-blue dark:text-sky-300" />
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {c.message && (
+            <div className="mt-3">
+              <button onClick={() => setOuverte(o => (o === c.id ? null : c.id))} className="text-xs font-bold text-brand-blue hover:underline dark:text-sky-300 cursor-pointer">
+                {ouverte === c.id ? 'Masquer le message' : 'Lire le message du candidat'}
+              </button>
+              {ouverte === c.id && <p className="mt-2 whitespace-pre-line rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700 dark:bg-slate-800/60 dark:text-slate-300">{c.message}</p>}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

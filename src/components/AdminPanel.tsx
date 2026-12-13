@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import AdminTestimonials from './AdminTestimonials';
 import AdminDomains from './AdminDomains';
 import AdminCatalogue from './AdminCatalogue';
+const AdminRecrutement = React.lazy(() => import('./AdminRecrutement'));
 import AdminProspection from './AdminProspection';
 import AdminInvoices from './AdminInvoices';
 import AdminConversations from './AdminConversations';
@@ -137,7 +138,7 @@ export default function AdminPanel({
   });
 
   const [dataLoading, setDataLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'formations' | 'accompagnements' | 'realisations' | 'blog_posts' | 'prospects' | 'partners' | 'testimonials' | 'catalogue' | 'prospection' | 'factures' | 'discussions' | 'elearning' | 'visits' | 'subscribers'>('formations');
+  const [activeTab, setActiveTab] = useState<'formations' | 'accompagnements' | 'realisations' | 'blog_posts' | 'prospects' | 'partners' | 'testimonials' | 'catalogue' | 'recrutement' | 'prospection' | 'factures' | 'discussions' | 'elearning' | 'visits' | 'subscribers'>('formations');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Form states for Formations
@@ -1752,6 +1753,18 @@ export default function AdminPanel({
               >
                 <FileText className="w-4 h-4" />
                 <span>Catalogue PDF</span>
+              </button>
+
+              <button
+                onClick={() => { setActiveTab('recrutement'); setSearchQuery(''); }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                  activeTab === 'recrutement'
+                    ? 'bg-brand-emerald text-white shadow-md'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-brand-emerald hover:bg-white dark:hover:bg-slate-800'
+                }`}
+              >
+                <Briefcase className="w-4 h-4" />
+                <span>Recrutement</span>
               </button>
 
               <button
@@ -3786,6 +3799,12 @@ export default function AdminPanel({
             {activeTab === 'testimonials' && <AdminTestimonials />}
 
             {activeTab === 'catalogue' && <AdminCatalogue />}
+
+            {activeTab === 'recrutement' && (
+              <React.Suspense fallback={<div className="m-5 h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />}>
+                <AdminRecrutement />
+              </React.Suspense>
+            )}
 
             {activeTab === 'prospection' && <AdminProspection formations={mergedFormations} />}
 

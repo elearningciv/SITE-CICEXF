@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Firebase Storage : seuls les fichiers du recrutement sont accessibles depuis le site.
+// Le reste du stockage (copie du contenu public, images, catalogue) est réservé aux fonctions du serveur.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['elearningciv@gmail.com', 'cabinetcicexf@gmail.com'];
+    }
+
+    // PDF, Word, Excel, PowerPoint, OpenDocument
+    function documentBureautique() {
+      return request.resource.contentType.matches(
+        'application/pdf|application/msword|application/vnd[.]ms-excel|application/vnd[.]ms-powerpoint'
+        + '|application/vnd[.]openxmlformats-officedocument[.](wordprocessingml[.]document|spreadsheetml[.]sheet|presentationml[.]presentation)'
+        + '|application/vnd[.]oasis[.]opendocument[.](text|spreadsheet)');
+    }
+
+    // Annexes des offres (fiche de poste, termes de référence, formulaires) : téléchargement public, dépôt par l'admin
+    match /recrutement/annexes/{offreId}/{fichier} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.size < 20 * 1024 * 1024
+        && documentBureautique();
+      allow delete: if isAdmin();
+    }
+
+    // Pièces des candidats : dépôt public (jamais remplacé ni relu par le public), consultation par l'admin
+    match /recrutement/candidatures/{offreId}/{candId}/{fichier} {
+      allow create: if candId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size < 10 * 1024 * 1024
+        && (documentBureautique() || request.resource.contentType.matches('image/(jpeg|png)|application/zip'));
+      allow read, delete: if isAdmin();
+    }
+  }
+}

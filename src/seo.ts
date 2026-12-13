@@ -55,6 +55,13 @@ export const SEO_PAGES: Record<string, SeoPage> = {
     priority: 0.7,
     changefreq: 'weekly'
   },
+  recrutement: {
+    path: '/recrutement',
+    title: "Recrutement et offres d'emploi | CICEXF",
+    description: 'Offres de recrutement du CICEXF : consultez les postes ouverts, téléchargez les documents de chaque offre et déposez votre candidature en ligne.',
+    priority: 0.6,
+    changefreq: 'weekly'
+  },
   realisations: {
     path: '/realisations',
     title: 'Nos réalisations et références | CICEXF',
