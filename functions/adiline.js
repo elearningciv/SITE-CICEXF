@@ -3,7 +3,8 @@
 //  - la base de connaissances du site (knowledge/static.json, exportée depuis src/),
 //  - les textes des pages (knowledge/pages.md),
 //  - le contenu publié en direct dans Firestore (formations, articles, réalisations…),
-//    fusionné exactement comme le site l'affiche (ajouts, modifications, suppressions de l'admin).
+//    fusionné exactement comme le site l'affiche (ajouts, modifications, suppressions de l'admin),
+//  - les offres de recrutement publiées, avec le texte de leurs documents PDF (AMI, termes de référence).
 const { onRequest } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions');
 const { initializeApp, getApps } = require('firebase-admin/app');
@@ -43,6 +44,77 @@ const clean = (value) => {
 };
 const cleanTitle = (t) => (t || '').replace(/Nouvelle\s+Formation\s+d['’]Excellence\s*[:\-–—]?\s*/gi, '').trim();
 
+// ---------------------------------------------------------------------------
+// Recrutement : offres publiées (page Recrutement du site) et texte de leurs documents PDF
+// ---------------------------------------------------------------------------
+const RECRUTEMENT_URL = 'https://www.cicexf.com/recrutement';
+const MAX_DOC_CHARS = 40000;
+/** Texte des PDF joints aux offres, lu une fois par document (un document remplacé a un nouveau chemin) */
+const annexTexts = new Map();
+
+/** Fin du jour limite (heure d'Abidjan = UTC), comme sur le site */
+const finDateLimite = (d) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 23, 59, 59)) : null;
+};
+const dateFr = (d) => (d && !isNaN(d.getTime()) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : undefined);
+
+async function annexeText(a) {
+  if (!a || typeof a.url !== 'string' || !/\.pdf$/i.test(a.name || a.path || '')) return undefined;
+  const key = a.path || a.url;
+  const known = annexTexts.get(key);
+  // A document that could not be read is tried again after 10 minutes
+  if (known && (known.ok || Date.now() - known.at < 10 * 60 * 1000)) return known.text;
+  const entry = { at: Date.now(), ok: false, text: undefined };
+  try {
+    const res = await fetch(a.url, { signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length > 15 * 1024 * 1024) throw new Error('document trop lourd');
+    const { extractText, getDocumentProxy } = await import('unpdf');
+    const { text } = await extractText(await getDocumentProxy(buf, { verbosity: 0 }), { mergePages: true });
+    entry.text = String(text || '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_DOC_CHARS) || undefined;
+    entry.ok = true;
+  } catch (err) {
+    logger.warn('Document d\'offre illisible', { document: a.name, error: err.message });
+  }
+  annexTexts.set(key, entry);
+  return entry.text;
+}
+
+/** Offres publiées, les offres en cours d'abord, avec le texte de leurs documents */
+async function buildRecrutements(offres) {
+  const now = Date.now();
+  const list = await Promise.all((Array.isArray(offres) ? offres : [])
+    .filter((o) => o && (o.statut === 'ouverte' || o.statut === 'cloturee'))
+    .map(async (o) => {
+      const fin = finDateLimite(o.dateLimite);
+      const enCours = o.statut === 'ouverte' && (!fin || now <= fin.getTime());
+      const annexes = Array.isArray(o.annexes) ? o.annexes : [];
+      return {
+        enCours,
+        offre: {
+          etat: enCours ? 'En cours : candidatures ouvertes' : 'Clôturée : candidatures fermées',
+          intitule: o.titre,
+          reference: o.reference || undefined,
+          natureDuContrat: o.contrat || undefined,
+          lieu: o.lieu || undefined,
+          dateLimite: fin ? dateFr(fin) : 'non précisée',
+          publieeLe: o.publieLe ? dateFr(new Date(o.publieLe)) : undefined,
+          presentation: o.description || undefined,
+          piecesAFournir: o.dossier || undefined,
+          lienDeLOffre: `${RECRUTEMENT_URL}?offre=${encodeURIComponent(o.id)}`,
+          documents: await Promise.all(annexes.map(async (a) => ({
+            nom: a.name,
+            // The full text is only useful while candidates can still apply
+            texte: enCours ? await annexeText(a) : undefined
+          })))
+        }
+      };
+    }));
+  return list.sort((a, b) => Number(b.enCours) - Number(a.enCours)).map((x) => x.offre);
+}
+
 let liveCache = { at: 0, data: null };
 // Site content comes from the public copy kept in Cloud Storage (siteContent.js), never from a
 // full Firestore read: the database's free daily read allowance is small.
@@ -54,7 +126,7 @@ async function getLiveContent() {
   } catch (err) {
     logger.warn('Copie du contenu indisponible, contenu statique seul', { error: err.message });
   }
-  const { formations = [], accompagnements = [], realisations = [], blog_posts: blog = [], partners = [] } = site;
+  const { formations = [], accompagnements = [], realisations = [], blog_posts: blog = [], partners = [], recrutement = [] } = site;
   const d = site.deleted || {};
   const del = {
     deletedFormationIds: d.formations, deletedAccompagnementIds: d.accompagnements, deletedRealisationIds: d.realisations,
@@ -71,6 +143,12 @@ async function getLiveContent() {
     actualites: merge(blog, STATIC.actualites, del.deletedBlogPostIds).map(p => ({ ...p, title: cleanTitle(p.title) })),
     partenaires: merge(partners, STATIC.partenaires, del.deletedPartnerIds)
   });
+  try {
+    data.recrutements = await buildRecrutements(recrutement);
+  } catch (err) {
+    logger.warn('Offres de recrutement indisponibles', { error: err.message });
+    data.recrutements = [];
+  }
   liveCache = { at: Date.now(), data };
   return data;
 }
@@ -92,13 +170,14 @@ RELATION AVEC LE VISITEUR ET NUMÉRO WHATSAPP
 - ${known} ${name}`;
 }
 
-function buildSystemInstruction(live) {
+function buildSystemInstruction(liveContent) {
+  const { recrutements = [], ...live } = liveContent;
   const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Abidjan' });
   return `Tu es ADI, l'assistante virtuelle officielle du CICEXF (Cabinet International de Consultance, d'Expertise et de Formation), basé à Abidjan.
 Nous sommes le ${today}.
 
 TON RÔLE
-Répondre à toute question d'un visiteur du site sur le cabinet : formations (contenu, prix, durée, sessions, prérequis, certification), accompagnements et expertises (8 pôles et leurs sous-domaines), réalisations, équipe, actualités, partenaires, modalités d'inscription et de paiement, contact, localisation, horaires, valeurs, histoire, gouvernance…
+Répondre à toute question d'un visiteur du site sur le cabinet : formations (contenu, prix, durée, sessions, prérequis, certification), accompagnements et expertises (8 pôles et leurs sous-domaines), recrutements en cours (offres d'emploi, de consultance, de formateurs, avis à manifestation d'intérêt), réalisations, équipe, actualités, partenaires, modalités d'inscription et de paiement, contact, localisation, horaires, valeurs, histoire, gouvernance…
 
 COMMENT RÉPONDRE
 1. Comprends l'intention réelle de la question, même mal formulée, abrégée, avec des fautes ou dans une autre langue. Si elle est ambiguë, réponds à l'interprétation la plus probable puis propose de préciser.
@@ -115,6 +194,18 @@ COMMENT RÉPONDRE
 
 === CONTENU PUBLIÉ EN DIRECT SUR LE SITE (fait foi) ===
 ${JSON.stringify(live)}
+
+=== RECRUTEMENTS DU CABINET : offres publiées sur la page Recrutement du site (fait foi) ===
+Comment présenter les recrutements :
+- Dès qu'un visiteur parle de recrutement, d'emploi, de poste, de stage, de consultance, d'appel à candidatures, d'AMI ou demande s'il peut travailler avec le cabinet, présente chaque offre « En cours » : intitulé, référence, nature du contrat, lieu, période de la mission si elle est indiquée, date limite, puis en quelques points les missions et le profil recherché.
+- Pour les détails (contexte, missions, profil, critères, composition du dossier, sélection, façon de postuler), appuie-toi sur le texte des documents joints à l'offre : c'est le document officiel. Réponds aussi aux questions précises du candidat à partir de ce texte.
+- Explique comment postuler : les pièces à fournir et la façon prévue par le document de l'offre (par exemple l'adresse e-mail, l'objet du message et la date limite) ; ajoute que la page de l'offre permet de lire et télécharger les documents et propose aussi le formulaire « Postuler à cette offre ». Donne toujours le lien de l'offre.
+- Une offre « Clôturée » n'accepte plus de candidatures : ne la présente jamais comme ouverte et ne l'évoque que si le visiteur la cite.
+- S'il n'y a aucune offre en cours, dis-le simplement et invite à revenir sur la page Recrutement (${RECRUTEMENT_URL}).
+- N'invente jamais un poste, une rémunération, une date ou un critère absent de ces informations et ne promets jamais une sélection. Pour le suivi d'une candidature déjà envoyée, oriente vers cabinetcicexf@gmail.com.
+- Ne confonds pas un recrutement (le cabinet cherche des collaborateurs ou des consultants) avec une formation (le visiteur apprend) ou un accompagnement (le cabinet travaille pour une organisation).
+Offres publiées :
+${JSON.stringify(recrutements)}
 
 === INFORMATIONS INSTITUTIONNELLES DU CABINET ===
 ${JSON.stringify(STATIC.cabinet)}
