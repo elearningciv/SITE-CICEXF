@@ -35,6 +35,9 @@ const SETTINGS_DOCS = ['deleted_items', 'testimonials', 'catalogue'];
 const MIN_EXTERNAL_CHARS = 2048;
 /** Changes made within this delay are grouped into a single rebuild */
 const DEBOUNCE_MS = 8000;
+/** Format of the public copy: a copy written by an older version of this function is rebuilt once
+ *  (2 = offres de recrutement ajoutées) */
+const CONTENT_FORMAT = 2;
 
 if (!getApps().length) initializeApp();
 const db = getFirestore(DATABASE_ID);
@@ -144,7 +147,7 @@ let memory = { at: 0, content: null };
 
 async function rebuild(reason) {
   const started = Date.now();
-  const content = { version: started, builtAt: new Date(started).toISOString() };
+  const content = { version: started, format: CONTENT_FORMAT, builtAt: new Date(started).toISOString() };
   for (const name of COLLECTIONS) {
     const snap = await db.collection(name).get();
     const items = [];
@@ -217,12 +220,27 @@ async function withLock(fn) {
 async function readContent() {
   if (memory.content && Date.now() - memory.at < 60 * 1000) return memory.content;
   const file = bucket().file(CONTENT_PATH);
+  let stored = null;
   try {
     const [buf] = await file.download();
-    memory = { at: Date.now(), content: JSON.parse(buf.toString('utf8')) };
-    return memory.content;
+    stored = JSON.parse(buf.toString('utf8'));
   } catch (e) {
     if (e.code !== 404) throw e;
+  }
+  if (stored) {
+    // A copy from an older version of this function lacks newer sections: rebuild it once
+    // (the old copy is still served if the rebuild cannot run now)
+    if (stored.format !== CONTENT_FORMAT && Date.now() - lastBuildFailure >= 2 * 60 * 1000) {
+      try {
+        const built = await withLock(() => rebuild('mise à jour du format de la copie'));
+        if (built) return built;
+      } catch (e) {
+        lastBuildFailure = Date.now();
+        logger.warn('Mise à jour de la copie impossible pour le moment', { error: e.message });
+      }
+    }
+    memory = { at: Date.now(), content: stored };
+    return stored;
   }
   // No copy yet. After a failed attempt (database quota used up for the day), wait 2 minutes
   // before trying again: visitors get an immediate answer and the site shows its built-in content.
