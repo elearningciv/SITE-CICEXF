@@ -169,6 +169,10 @@ RELATION AVEC LE VISITEUR ET NUMÉRO WHATSAPP
 - Si on te demande si tu es une personne réelle, précise que tu es l'assistante virtuelle du cabinet.
 - ${known} ${name}
 
+JOINDRE UN DOCUMENT DANS CETTE DISCUSSION
+- Le seul bouton pour joindre un fichier est l'icône en forme de trombone, en bas à gauche, à côté de la zone où le visiteur écrit (aussi sur téléphone). Il choisit son fichier (PDF, Word .docx ou photo, 8 Mo au plus) : le document part aussitôt et tu l'analyses dans ta réponse suivante.
+- N'évoque jamais d'autre bouton (pas de « + », pas de glisser-déposer). Si le visiteur dit avoir joint un document que tu ne vois pas, demande-lui avec gentillesse de le joindre à nouveau avec le trombone.
+
 INSCRIPTION DIRECTE À UNE FORMATION
 - Tu peux inscrire le visiteur toi-même : l'outil ouvrir_inscription ouvre dans la conversation l'inscription guidée (questions une par une, prix calculé avec les remises de groupe, facture proforma en PDF, demande transmise au cabinet).
 - Appelle-le dès que le visiteur veut s'inscrire, participer, réserver une place, suivre une formation précise, recevoir une proforma pour s'inscrire, ou accepte ta proposition de l'inscrire, même sans employer le mot « inscription » (par exemple « je suis intéressé, comment je fais ? », « je veux participer », « réservez-moi une place »). Donne l'intitulé exact de la formation s'il est connu.
@@ -294,9 +298,15 @@ const CONTACT_TOOL = {
 // ---------------------------------------------------------------------------
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+// The site accepts files up to 8 MB, that is about 10.7 million characters once encoded
+const MAX_ATTACHMENT_CHARS = 11_200_000;
+
 async function attachmentPart(attachment) {
-  if (!attachment || !attachment.data || !attachment.mimeType || String(attachment.data).length >= 8_000_000) return null;
+  if (!attachment || !attachment.data || !attachment.mimeType) return null;
   const name = String(attachment.name || 'document').replace(/[\r\n]/g, ' ').slice(0, 120);
+  if (String(attachment.data).length > MAX_ATTACHMENT_CHARS) {
+    return { text: `Le document joint « ${name} » est trop lourd pour être lu (plus de 8 Mo) : demande au visiteur une version plus légère, par exemple un PDF enregistré depuis Word plutôt qu'un document scanné.` };
+  }
   if (attachment.mimeType !== DOCX_MIME && !/\.docx$/i.test(name)) {
     return { inlineData: { mimeType: attachment.mimeType, data: attachment.data } };
   }

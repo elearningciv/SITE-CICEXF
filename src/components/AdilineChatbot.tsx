@@ -247,7 +247,7 @@ Comment puis-je vous accompagner aujourd'hui ?`,
       setMessages(prev => [...prev, {
         id: 'cv_' + Date.now(),
         role: 'assistant',
-        text: `Avec plaisir ! Joignez votre CV (PDF ou Word .docx) avec le trombone ci-dessous, puis envoyez le message : je le compare aux critères de l'offre **${offer}** et je vous dis ce qui est solide, ce qui manque et comment renforcer votre dossier.`,
+        text: `Avec plaisir ! Appuyez sur le **trombone**, en bas à gauche, et choisissez votre CV (PDF, Word .docx ou photo) : je l'analyse aussitôt. Je le compare aux critères de l'offre **${offer}** et je vous dis ce qui est solide, ce qui manque et comment renforcer votre dossier.`,
         timestamp: new Date()
       }]);
       setInputText(`Voici mon CV pour l'offre « ${offer} » : correspond-il au profil recherché ?`);
@@ -564,12 +564,11 @@ Comment puis-je vous accompagner aujourd'hui ?`,
 
     const reader = new FileReader();
     reader.onload = () => {
-      const base64Data = (reader.result as string).split(',')[1];
-      setAttachedFile({
-        name: file.name,
-        mimeType,
-        data: base64Data
-      });
+      const picked = { name: file.name, mimeType, data: (reader.result as string).split(',')[1] };
+      // Sent at once: visitors expect ADI to read the document as soon as it is chosen.
+      // While ADI is still answering, it waits above the input until the next message.
+      if (isStreaming) setAttachedFile(picked);
+      else void handleSendMessage(undefined, picked);
     };
     reader.readAsDataURL(file);
   };
@@ -760,30 +759,32 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     return false;
   };
 
-  const handleSendMessage = async (textToSend?: string) => {
+  // fileToSend: a document the visitor has just picked, sent at once (the state is not updated yet)
+  const handleSendMessage = async (textToSend?: string, fileToSend?: typeof attachedFile) => {
     const query = (textToSend || inputText).trim();
-    if ((!query && !attachedFile) || isStreaming) return;
+    const file = fileToSend || attachedFile;
+    if ((!query && !file) || isStreaming) return;
 
     const userMessageId = 'u_' + Date.now();
     const userMessage: ChatMessage = {
       id: userMessageId,
       role: 'user',
-      text: query || `Analyse du document joint : ${attachedFile?.name}`,
+      text: query || `Analyse du document joint : ${file?.name}`,
       timestamp: new Date(),
-      attachmentName: attachedFile?.name
+      attachmentName: file?.name
     };
 
     setMessages(prev => [...prev, userMessage]);
     setInputText('');
 
     // Guided registration: answers stay in the browser, no AI call
-    if (!attachedFile && registration.handle(query)) return;
-    if (!attachedFile && query.length < 120 && REGISTRATION_RE.test(query) && !CATALOGUE_RE.test(query)) {
+    if (!file && registration.handle(query)) return;
+    if (!file && query.length < 120 && REGISTRATION_RE.test(query) && !CATALOGUE_RE.test(query)) {
       registration.start(query);
       return;
     }
 
-    const currentAttachment = attachedFile;
+    const currentAttachment = file;
     setAttachedFile(null);
     setIsStreaming(true);
 
