@@ -21,7 +21,7 @@ const CATALOGUE_RE = /catalogu|brochure|plaquette|liste (compl[eè]te )?des form
 const CATALOGUE_ONLY_RE = /(lien|envoi|envoy|t[ée]l[ée]charg|donne|avoir|obtenir|recevoir|voir|consulter|partag|pdf|o[uù] (est|trouver))/i;
 
 // Service IA d'ADI (fonction Firebase `adilineChat`, Gemini + contenu du site)
-import { ADILINE_API_URL } from '../lib/adilineApi';
+import { ADILINE_API_URL, takePendingCvCheck } from '../lib/adilineApi';
 import { getVisitorId } from '../lib/tracker';
 import { FORMATION_OFFERS, formatOfferPrice } from '../data/formationOffers';
 
@@ -72,6 +72,7 @@ function formatDuration(totalSeconds: number): string {
 // Contacts in ADI's answers are clickable: the cabinet's WhatsApp number opens WhatsApp,
 // other Ivorian numbers start a call, e-mail addresses open the mail app, web addresses open the page.
 const WHATSAPP_DIGITS = '2250701970065';
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const CONTACT_RE = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:\+?225[\s.-]?)?(?:0[1579]|2[1-7])(?:[\s.-]?\d{2}){4})|((?:https?:\/\/|www\.)[^\s<)]+[^\s<).,;:!?])/g;
 const LINK_CLASS = 'font-semibold text-brand-blue underline underline-offset-2 hover:text-brand-blue-dark dark:text-sky-300 break-words';
 
@@ -237,6 +238,24 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     setShowLeadModal(false);
     registration.start(requestText);
   };
+
+  // "Faire vérifier mon CV par ADI" on the Recrutement page: ADI asks for the CV, the message is ready to send
+  useEffect(() => {
+    const consume = () => {
+      const offer = takePendingCvCheck();
+      if (!offer) return;
+      setMessages(prev => [...prev, {
+        id: 'cv_' + Date.now(),
+        role: 'assistant',
+        text: `Avec plaisir ! Joignez votre CV (PDF ou Word .docx) avec le trombone ci-dessous, puis envoyez le message : je le compare aux critères de l'offre **${offer}** et je vous dis ce qui est solide, ce qui manque et comment renforcer votre dossier.`,
+        timestamp: new Date()
+      }]);
+      setInputText(`Voici mon CV pour l'offre « ${offer} » : correspond-il au profil recherché ?`);
+    };
+    if (isOpen) consume();
+    window.addEventListener('cicexf:open-adiline', consume);
+    return () => window.removeEventListener('cicexf:open-adiline', consume);
+  }, [isOpen]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Every finished message goes to this visitor's conversation file in the admin
@@ -519,13 +538,27 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     window.speechSynthesis.speak(utterance);
   };
 
-  // File upload handler (PDF or image)
+  // File upload handler (PDF, Word .docx or image)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
 
     if (file.size > 8 * 1024 * 1024) {
       alert("Le fichier est trop volumineux. La taille maximale est de 8 Mo.");
+      return;
+    }
+
+    // Some phones give no file type: deduce it from the extension
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const mimeType = ext === 'docx' ? DOCX_MIME
+      : ext === 'pdf' ? 'application/pdf'
+      : file.type.startsWith('image/') ? file.type
+      : '';
+    if (!mimeType) {
+      alert(ext === 'doc'
+        ? "Ce format Word ancien (.doc) ne peut pas être lu. Enregistrez le document en PDF ou en .docx, puis joignez-le à nouveau."
+        : "Formats acceptés : PDF, Word (.docx) ou image.");
       return;
     }
 
@@ -534,12 +567,11 @@ Comment puis-je vous accompagner aujourd'hui ?`,
       const base64Data = (reader.result as string).split(',')[1];
       setAttachedFile({
         name: file.name,
-        mimeType: file.type || 'application/pdf',
+        mimeType,
         data: base64Data
       });
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   // Process SSE or JSON stream response from ADI server
@@ -551,6 +583,8 @@ Comment puis-je vous accompagner aujourd'hui ?`,
       let accumulatedText = '';
       let sourcesFound: string[] = [];
       let cardsFound: RichCard[] = [];
+      // ADI can ask the window to open the guided registration (formation title, possibly empty)
+      let registrationFormation: string | null = null;
 
       if (reader) {
         // A network chunk can end in the middle of an event: keep the partial line for the next read
@@ -584,6 +618,8 @@ Comment puis-je vous accompagner aujourd'hui ?`,
                   cardsFound = data.cards;
                 } else if (data.type === 'sources' && data.sources) {
                   sourcesFound = data.sources;
+                } else if (data.type === 'action' && data.action?.type === 'inscription') {
+                  registrationFormation = String(data.action.formation || '');
                 } else if (data.type === 'done') {
                   if (data.sources) sourcesFound = data.sources;
                   if (data.cards) cardsFound = data.cards;
@@ -602,6 +638,8 @@ Comment puis-je vous accompagner aujourd'hui ?`,
           cards: cardsFound
         } : m
       ));
+      // The registration questions follow ADI's answer
+      if (registrationFormation !== null && !registration.active) startRegistration(registrationFormation);
     } else {
       // Fallback standard JSON
       const data = await response.json();
@@ -1460,7 +1498,7 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
                 type="file" 
                 ref={fileInputRef} 
                 onChange={handleFileUpload} 
-                accept="application/pdf,image/*" 
+                accept={`application/pdf,.docx,${DOCX_MIME},image/*`}
                 className="hidden" 
               />
 
@@ -1468,7 +1506,7 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="p-2.5 text-slate-500 hover:text-brand-blue hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-                title="Joindre un PDF ou une image (fiche de poste, CV...)"
+                title="Joindre un PDF, un Word (.docx) ou une image (CV, fiche de poste...)"
                 aria-label="Joindre un fichier"
               >
                 <Paperclip className="w-4 h-4" />

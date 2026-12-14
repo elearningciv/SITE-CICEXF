@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, ArrowLeft, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Download, Eye, FileSpreadsheet,
-  FileText, Hash, Loader2, MapPin, MessageCircle, Paperclip, Send, Share2, UploadCloud, X
+  FileText, Hash, Loader2, MapPin, MessageCircle, Paperclip, Send, Share2, Sparkles, UploadCloud, X
 } from 'lucide-react';
+import { openAdilineForCv } from '../lib/adilineApi';
 import {
   acceptAttr, chargerDocument, dateLongue, envoyerCandidature, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
   lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, offreOuverte, typeLabel, useOffresPubliques, verifierFichier,
@@ -209,8 +210,9 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
         )}
 
         {tdr && (
-          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900 dark:bg-sky-950/20 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900 dark:bg-sky-950/20 sm:p-5">
+            {/* The buttons go to the next line when the title has less than 15rem */}
+            <div className="flex min-w-[15rem] flex-1 items-center gap-3">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
                 <FileText className="h-6 w-6" />
               </span>
@@ -220,7 +222,7 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
                 <p className="text-xs text-slate-500 dark:text-slate-400">PDF · {formatTaille(tdr.size)}</p>
               </div>
             </div>
-            <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               <button
                 onClick={() => consulter(tdr)}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-2.5 text-sm font-black uppercase tracking-wide text-white hover:bg-brand-emerald-dark cursor-pointer"
@@ -292,6 +294,26 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
       </div>
 
       {lecture && <LecteurDocument annexe={lecture} onFermer={fermerLecture} />}
+
+      {ouverte && (
+        <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-brand-blue/5 p-5 ring-1 ring-brand-blue/15 dark:bg-sky-400/10 dark:ring-sky-400/20 sm:flex-row sm:items-center sm:p-6">
+          <div className="flex-1">
+            <p className="flex items-center gap-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
+              <Sparkles className="h-5 w-5 shrink-0 text-brand-blue dark:text-sky-300" /> Avant de postuler, faites vérifier votre CV par ADI
+            </p>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              Envoyez votre CV (PDF ou Word) à notre assistante : elle le compare aux critères de cette offre et vous dit ce qui manque à votre dossier. C'est gratuit. Cette vérification ne vaut pas candidature : pour postuler, utilisez le formulaire ci-dessous.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openAdilineForCv(offre.titre)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-blue px-5 py-3 text-sm font-bold text-white hover:bg-brand-blue-dark"
+          >
+            <Sparkles className="h-4 w-4" /> Faire vérifier mon CV
+          </button>
+        </div>
+      )}
 
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
         {ouverte ? (
