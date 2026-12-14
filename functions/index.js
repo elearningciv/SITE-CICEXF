@@ -20,9 +20,11 @@ const site = require('./siteContent');
 for (const name of ['siteContent', 'siteFormationsChanged', 'siteAccompagnementsChanged', 'siteRealisationsChanged',
   'siteBlogChanged', 'sitePartnersChanged', 'siteSettingsChanged', 'siteCoursesChanged', 'siteRecrutementChanged']) exports[name] = site[name];
 
-// Facebook & Instagram : prospects des publicités à formulaire et réponses d'ADI aux messages
-// (à déployer seulement après avoir enregistré les codes META_* : voir le guide dans l'administration)
-exports.metaWebhook = require('./meta').metaWebhook;
+// Facebook & Instagram : prospects des publicités à formulaire et réponses d'ADI aux messages.
+// Désactivé tant que les codes META_VERIFY_TOKEN, META_APP_SECRET et META_PAGE_TOKEN ne sont pas
+// enregistrés (firebase functions:secrets:set) : sans eux, tout déploiement de fonctions échoue.
+// Pour l'activer : enregistrer les trois codes, puis retirer « // » devant la ligne suivante.
+// exports.metaWebhook = require('./meta').metaWebhook;
 
 // Compte Gmail qui envoie les notifications, et destinataires
 // (le mot de passe d'application GMAIL_APP_PASSWORD appartient à ce compte)

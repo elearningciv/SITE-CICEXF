@@ -1,11 +1,17 @@
-# Met à jour les fonctions Firebase (ADILINE, contenu du site, e-learning…) à chaque publication sur main
+# Met à jour les fonctions Firebase d'ADILINE et du contenu du site à chaque publication sur main
 # qui touche le dossier functions/, ou à la demande (onglet Actions › Déployer les fonctions › Run workflow).
 #
-# Besoin d'un secret du dépôt, à ajouter une seule fois :
-#   GCP_SA_KEY = clé JSON d'un compte de service Google du projet project-a93f5a0f-743d-4552-852
-#   (rôles : Administrateur Cloud Functions, Utilisateur du compte de service, Administrateur Firebase,
-#    Lecteur Secret Manager, Administrateur Artifact Registry).
-# Sans ce secret, le déploiement est simplement sauté (rien n'échoue).
+# Jamais la fonction e-learning : ses corrigés (functions/elearning/keys/) et la liste des comptes de
+# contrôle ne sont volontairement pas sur GitHub ; la déployer d'ici casserait la correction des quiz.
+# Elle se déploie depuis le PC du propriétaire (voir CLAUDE.md).
+#
+# Accès à Google, à préparer une seule fois (voir CLAUDE.md), au choix :
+#   - sans clé (recommandé) : variables du dépôt GCP_WIF_PROVIDER (fournisseur d'identité de charge de travail
+#     qui n'accepte que ce dépôt) et GCP_SA_EMAIL (compte de service github-deploy) ;
+#   - ou secret du dépôt GCP_SA_KEY = clé JSON du compte de service.
+#   Rôles du compte de service : Administrateur Cloud Functions, Utilisateur du compte de service,
+#   Administrateur Firebase, Lecteur Secret Manager, Administrateur Artifact Registry.
+# Sans l'un ou l'autre, le déploiement est simplement sauté (rien n'échoue).
 name: Déployer les fonctions
 
 on:
@@ -13,6 +19,10 @@ on:
     branches: [main]
     paths: ['functions/**', 'firebase.json', '.firebaserc']
   workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
 
 concurrency:
   group: deploy-functions
@@ -23,16 +33,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Clé de déploiement présente ?
+      - name: Accès à Google présent ?
         id: key
         env:
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          WIF: ${{ vars.GCP_WIF_PROVIDER }}
+          SA: ${{ vars.GCP_SA_EMAIL }}
         run: |
-          if [ -z "$GCP_SA_KEY" ]; then
-            echo "::notice::Secret GCP_SA_KEY absent : déploiement des fonctions sauté."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [ -n "$WIF" ] && [ -n "$SA" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"; echo "mode=wif" >> "$GITHUB_OUTPUT"
+          elif [ -n "$GCP_SA_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"; echo "mode=key" >> "$GITHUB_OUTPUT"
           else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Accès à Google non configuré (GCP_WIF_PROVIDER + GCP_SA_EMAIL, ou GCP_SA_KEY) : déploiement des fonctions sauté."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v4
@@ -48,11 +62,22 @@ jobs:
         working-directory: functions
         run: npm ci
 
-      - uses: google-github-actions/auth@v2
-        if: steps.key.outputs.ready == 'true'
+      - name: Connexion à Google (sans clé)
+        if: steps.key.outputs.mode == 'wif'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+
+      - name: Connexion à Google (clé)
+        if: steps.key.outputs.mode == 'key'
+        uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Déploiement
         if: steps.key.outputs.ready == 'true'
-        run: npx --yes firebase-tools@latest deploy --only functions:cicexf --project project-a93f5a0f-743d-4552-852 --non-interactive
+        run: |
+          F=adilineChat,siteContent,siteFormationsChanged,siteAccompagnementsChanged,siteRealisationsChanged,siteBlogChanged,sitePartnersChanged,siteSettingsChanged,siteCoursesChanged,siteRecrutementChanged
+          ONLY=$(echo "$F" | tr ',' '\n' | sed 's/^/functions:cicexf:/' | paste -sd, -)
+          npx --yes firebase-tools@latest deploy --only "$ONLY" --project project-a93f5a0f-743d-4552-852 --non-interactive
