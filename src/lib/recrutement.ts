@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadSiteContent, useSiteContent } from './siteContent';
+import { loadSiteContent, SITE_CONTENT_URL, useSiteContent } from './siteContent';
 import { SITE_URL } from '../seo';
 
 /**
@@ -160,6 +160,38 @@ export function offreOuverte(o: OffreRecrutement, now = new Date()): boolean {
   if (o.statut !== 'ouverte') return false;
   const fin = finDateLimite(o.dateLimite);
   return !fin || now.getTime() <= fin.getTime();
+}
+
+export const estPdf = (name: string) => extensionOf(name) === 'pdf';
+
+/** Document d'une offre publiée, servi pour être affiché dans le navigateur */
+export const lienLecture = (a: AnnexeOffre) => `${SITE_CONTENT_URL}?annexe=${encodeURIComponent(a.path)}`;
+
+/** Le navigateur sait-il afficher un PDF dans la page ? (pas la plupart des téléphones Android) */
+export const lecteurPdfDisponible = () => (navigator as Navigator & { pdfViewerEnabled?: boolean }).pdfViewerEnabled !== false;
+
+const documents = new Map<string, Promise<Blob>>();
+
+/** Télécharge le PDF une seule fois par visite (ouvrir deux fois le même document ne coûte qu'un envoi) */
+export function chargerDocument(a: AnnexeOffre): Promise<Blob> {
+  let p = documents.get(a.path);
+  if (!p) {
+    p = (async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      try {
+        const res = await fetch(lienLecture(a), { signal: ctrl.signal });
+        if (!res.ok) throw new Error(`Document indisponible (${res.status})`);
+        if (!(res.headers.get('Content-Type') || '').startsWith('application/pdf')) throw new Error('Réponse inattendue du serveur');
+        return new Blob([await res.arrayBuffer()], { type: 'application/pdf' });
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    documents.set(a.path, p);
+    p.catch(() => documents.delete(a.path));
+  }
+  return p;
 }
 
 export const lienOffre = (id: string) => `${SITE_URL}/recrutement?offre=${encodeURIComponent(id)}`;

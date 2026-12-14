@@ -367,6 +367,10 @@ function EditeurOffre({ initiale, nouvelle, onFermer, onCopier }: {
 
       <div>
         <p className={label}>Documents de l'offre (fiche de poste, termes de référence, formulaires Word ou Excel…)</p>
+        <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">
+          Le premier document PDF est présenté comme les TDR, avec les boutons « Consulter les TDR » (lecture sur le site) et « Télécharger les TDR ».
+          Joignez donc vos TDR en PDF et placez-les en tête avec les flèches.
+        </p>
         {offre.annexes.length > 0 && (
           <ul className="mb-3 space-y-2">
             {offre.annexes.map((a, i) => (

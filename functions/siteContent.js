@@ -303,8 +303,21 @@ exports.siteRecrutementChanged = contentTrigger('recrutement_offres/{id}');
 //   ?content          → the public content (JSON)
 //   ?file=<name>      → an image or file moved out of Firestore
 //   ?catalogue=<ver>  → the catalogue PDF (add &dl=1 to download it)
+//   ?annexe=<chemin>  → a document of a published job offer, shown in the browser (add &dl=1 to download it)
 
 const FILE_RE = /^[a-f0-9]{32}\.(jpg|png|webp|gif|svg|avif|pdf)$/;
+const ANNEXE_RE = /^recrutement\/annexes\/[a-z0-9-]{1,80}\/[a-z0-9]{6}-[A-Za-z0-9_.-]{1,90}$/;
+const ANNEXE_TYPES = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet'
+};
 
 exports.siteContent = onRequest(
   { region: REGION, invoker: 'public', timeoutSeconds: 120, memory: '512MiB', maxInstances: 10, concurrency: 80 },
@@ -329,6 +342,22 @@ exports.siteContent = onRequest(
         res.set('Content-Type', TYPE_OF_EXT[ext] || 'application/octet-stream');
         res.set('Cache-Control', 'public, max-age=31536000, immutable');
         if (ext === 'svg') res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+        return res.status(200).send(buf);
+      }
+      if (typeof req.query.annexe === 'string') {
+        // Only the documents of offers present in the public copy (never drafts, never applications)
+        const path = req.query.annexe;
+        if (!ANNEXE_RE.test(path)) return res.status(404).send('');
+        const content = await readContent();
+        const annexe = (content.recrutement || []).flatMap((o) => o.annexes || []).find((a) => a && a.path === path);
+        if (!annexe) return res.status(404).send('');
+        const [buf] = await bucket().file(path).download();
+        const name = String(annexe.name || path.split('/').pop());
+        const ascii = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.() -]/g, '_');
+        res.set('Content-Type', ANNEXE_TYPES[path.split('.').pop().toLowerCase()] || 'application/octet-stream');
+        res.set('Content-Disposition', `${req.query.dl ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+        res.set('Cache-Control', 'public, max-age=86400');
+        res.set('X-Content-Type-Options', 'nosniff');
         return res.status(200).send(buf);
       }
       if (typeof req.query.catalogue === 'string') {

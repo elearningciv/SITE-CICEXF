@@ -1,12 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Download, FileSpreadsheet,
+  AlertCircle, ArrowLeft, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Download, Eye, FileSpreadsheet,
   FileText, Hash, Loader2, MapPin, MessageCircle, Paperclip, Send, Share2, UploadCloud, X
 } from 'lucide-react';
 import {
-  acceptAttr, dateLongue, envoyerCandidature, EXT_CANDIDATURE, extensionOf, formatTaille, lienOffre,
-  MAX_DOSSIER, MAX_PIECE, MAX_PIECES, offreOuverte, typeLabel, useOffresPubliques, verifierFichier,
-  type InfosCandidat, type OffreRecrutement
+  acceptAttr, chargerDocument, dateLongue, envoyerCandidature, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
+  lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, offreOuverte, typeLabel, useOffresPubliques, verifierFichier,
+  type AnnexeOffre, type InfosCandidat, type OffreRecrutement
 } from '../lib/recrutement';
 
 /** Onglet « Recrutement » (sous Actualités) : offres du CICEXF, documents à télécharger et candidature en ligne */
@@ -140,7 +140,17 @@ const IconeFichier = ({ name, className }: { name: string; className?: string })
 
 function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: () => void }) {
   const [partage, setPartage] = useState('');
+  const [lecture, setLecture] = useState<AnnexeOffre | null>(null);
+  const fermerLecture = useCallback(() => setLecture(null), []);
   const ouverte = offreOuverte(offre);
+  // Les TDR : le premier document PDF de l'offre
+  const tdr = offre.annexes.find(a => estPdf(a.name)) || null;
+
+  const consulter = (a: AnnexeOffre) => {
+    // Sans lecteur PDF intégré (téléphones), le document s'ouvre dans un nouvel onglet ou l'application PDF
+    if (!lecteurPdfDisponible()) { window.open(lienLecture(a), '_blank', 'noopener'); return; }
+    setLecture(a);
+  };
 
   const partager = async () => {
     const url = lienOffre(offre.id);
@@ -198,6 +208,36 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
           </dl>
         )}
 
+        {tdr && (
+          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900 dark:bg-sky-950/20 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                <FileText className="h-6 w-6" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-black uppercase tracking-wide text-brand-blue dark:text-sky-300">Termes de référence (TDR)</p>
+                <p className="truncate text-sm font-semibold text-slate-900 dark:text-white" title={tdr.name}>{tdr.name}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">PDF · {formatTaille(tdr.size)}</p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+              <button
+                onClick={() => consulter(tdr)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-2.5 text-sm font-black uppercase tracking-wide text-white hover:bg-brand-emerald-dark cursor-pointer"
+              >
+                <Eye className="h-4 w-4" /> Consulter les TDR
+              </button>
+              <a
+                href={tdr.url}
+                rel="noopener"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-black uppercase tracking-wide text-brand-blue ring-1 ring-brand-blue/30 hover:bg-sky-50 dark:bg-slate-900 dark:text-sky-300 dark:ring-sky-800"
+              >
+                <Download className="h-4 w-4" /> Télécharger les TDR
+              </a>
+            </div>
+          </div>
+        )}
+
         {offre.description && (
           <section className="mt-8">
             <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Description du poste</h2>
@@ -220,13 +260,23 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
                       <p className="text-xs text-slate-500 dark:text-slate-400">{a.type} · {formatTaille(a.size)}</p>
                     </div>
                   </div>
-                  <a
-                    href={a.url}
-                    rel="noopener"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark"
-                  >
-                    <Download className="h-4 w-4" /> Télécharger
-                  </a>
+                  <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+                    {estPdf(a.name) && (
+                      <button
+                        onClick={() => consulter(a)}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-brand-blue ring-1 ring-brand-blue/30 hover:bg-sky-50 dark:text-sky-300 dark:ring-sky-800 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Eye className="h-4 w-4" /> Consulter
+                      </button>
+                    )}
+                    <a
+                      href={a.url}
+                      rel="noopener"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark"
+                    >
+                      <Download className="h-4 w-4" /> Télécharger
+                    </a>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -241,6 +291,8 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
         )}
       </div>
 
+      {lecture && <LecteurDocument annexe={lecture} onFermer={fermerLecture} />}
+
       <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
         {ouverte ? (
           <FormulaireCandidature offre={offre} />
@@ -251,6 +303,64 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Consultez nos autres offres ou revenez bientôt.</p>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Affiche un document PDF de l'offre par-dessus la page, sans quitter le site */
+function LecteurDocument({ annexe, onFermer }: { annexe: AnnexeOffre; onFermer: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [erreur, setErreur] = useState(false);
+
+  useEffect(() => {
+    let actif = true;
+    let objet: string | null = null;
+    chargerDocument(annexe)
+      .then((blob) => { if (!actif) return; objet = URL.createObjectURL(blob); setUrl(objet); })
+      .catch((e) => { console.error('Lecture du document :', e); if (actif) setErreur(true); });
+    return () => { actif = false; if (objet) URL.revokeObjectURL(objet); };
+  }, [annexe]);
+
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') onFermer(); };
+    window.addEventListener('keydown', touche);
+    const avant = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', touche); document.body.style.overflow = avant; };
+  }, [onFermer]);
+
+  return (
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/75 p-2 sm:p-6" role="dialog" aria-modal="true" aria-label={annexe.name} onClick={onFermer}>
+      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-slate-900" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+          <p className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white" title={annexe.name}>{annexe.name}</p>
+          <div className="flex shrink-0 items-center gap-2">
+            <a href={annexe.url} rel="noopener" className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-xs font-bold text-white hover:bg-brand-blue-dark">
+              <Download className="h-4 w-4" /> <span className="hidden sm:inline">Télécharger</span>
+            </a>
+            <button onClick={onFermer} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer">
+              <X className="h-4 w-4" /> Fermer
+            </button>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 bg-slate-100 dark:bg-slate-950">
+          {url ? (
+            <iframe src={url} title={annexe.name} className="h-full w-full" />
+          ) : erreur ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+              <AlertCircle className="h-8 w-8 text-amber-600" />
+              <p className="font-bold text-slate-900 dark:text-white">Le document ne peut pas être affiché ici pour le moment.</p>
+              <a href={annexe.url} rel="noopener" className="inline-flex items-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark">
+                <Download className="h-4 w-4" /> Télécharger le document
+              </a>
+            </div>
+          ) : (
+            <div className="flex h-full items-center justify-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+              <Loader2 className="h-5 w-5 animate-spin" /> Ouverture du document…
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
