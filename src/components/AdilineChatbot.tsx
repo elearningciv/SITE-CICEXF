@@ -21,7 +21,7 @@ const CATALOGUE_RE = /catalogu|brochure|plaquette|liste (compl[eè]te )?des form
 const CATALOGUE_ONLY_RE = /(lien|envoi|envoy|t[ée]l[ée]charg|donne|avoir|obtenir|recevoir|voir|consulter|partag|pdf|o[uù] (est|trouver))/i;
 
 // Service IA d'ADI (fonction Firebase `adilineChat`, Gemini + contenu du site)
-import { ADILINE_API_URL, takePendingCvCheck } from '../lib/adilineApi';
+import { ADILINE_API_URL, takePendingDossierCheck } from '../lib/adilineApi';
 import { getVisitorId } from '../lib/tracker';
 import { FORMATION_OFFERS, formatOfferPrice } from '../data/formationOffers';
 
@@ -242,15 +242,15 @@ Comment puis-je vous accompagner aujourd'hui ?`,
   // "Faire vérifier mon CV par ADI" on the Recrutement page: ADI asks for the CV, the message is ready to send
   useEffect(() => {
     const consume = () => {
-      const offer = takePendingCvCheck();
+      const offer = takePendingDossierCheck();
       if (!offer) return;
       setMessages(prev => [...prev, {
         id: 'cv_' + Date.now(),
         role: 'assistant',
-        text: `Avec plaisir ! Appuyez sur le **trombone**, en bas à gauche, et choisissez votre CV (PDF, Word .docx ou photo) : je l'analyse aussitôt. Je le compare aux critères de l'offre **${offer}** et je vous dis ce qui est solide, ce qui manque et comment renforcer votre dossier.`,
+        text: `Avec plaisir ! Appuyez sur le **trombone**, en bas à gauche, et choisissez votre dossier : un PDF qui regroupe vos pièces, ou un fichier ZIP (un CV seul fonctionne aussi). Je l'analyse aussitôt : je vous dis si toutes les pièces demandées pour l'offre **${offer}** y sont, puis je le compare aux critères de l'offre.`,
         timestamp: new Date()
       }]);
-      setInputText(`Voici mon CV pour l'offre « ${offer} » : correspond-il au profil recherché ?`);
+      setInputText(`Voici mon dossier pour l'offre « ${offer} » : est-il complet et correspond-il au profil recherché ?`);
     };
     if (isOpen) consume();
     window.addEventListener('cicexf:open-adiline', consume);
@@ -553,12 +553,15 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const mimeType = ext === 'docx' ? DOCX_MIME
       : ext === 'pdf' ? 'application/pdf'
+      : ext === 'zip' ? 'application/zip'
+      : ext === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      : ext === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
       : file.type.startsWith('image/') ? file.type
       : '';
     if (!mimeType) {
-      alert(ext === 'doc'
-        ? "Ce format Word ancien (.doc) ne peut pas être lu. Enregistrez le document en PDF ou en .docx, puis joignez-le à nouveau."
-        : "Formats acceptés : PDF, Word (.docx) ou image.");
+      alert(['doc', 'xls', 'ppt'].includes(ext)
+        ? "Cet ancien format Office (.doc, .xls, .ppt) ne peut pas être lu. Enregistrez le document en PDF, puis joignez-le à nouveau."
+        : "Formats acceptés : PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), image ou fichier ZIP.");
       return;
     }
 
@@ -1499,7 +1502,7 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
                 type="file" 
                 ref={fileInputRef} 
                 onChange={handleFileUpload} 
-                accept={`application/pdf,.docx,${DOCX_MIME},image/*`}
+                accept={`application/pdf,.docx,${DOCX_MIME},.xlsx,.pptx,.zip,application/zip,image/*`}
                 className="hidden" 
               />
 
@@ -1507,7 +1510,7 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="p-2.5 text-slate-500 hover:text-brand-blue hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-                title="Joindre un PDF, un Word (.docx) ou une image (CV, fiche de poste...)"
+                title="Joindre un document : PDF, Word, Excel, image ou ZIP (CV, dossier de candidature, fiche de poste...)"
                 aria-label="Joindre un fichier"
               >
                 <Paperclip className="w-4 h-4" />

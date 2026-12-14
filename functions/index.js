@@ -8,6 +8,9 @@ const nodemailer = require('nodemailer');
 // Assistante virtuelle ADI (Gemini + contenu du site)
 exports.adilineChat = require('./adiline').adilineChat;
 
+// Recrutement : dépôt des candidatures (pièces vérifiées par ADI) et téléchargement des dossiers en ZIP
+exports.recrutementCandidature = require('./recrutement').recrutementCandidature;
+
 // E-learning : correction des quiz et examens, progression et certificats des apprenants
 exports.elearning = require('./elearning').elearning;
 

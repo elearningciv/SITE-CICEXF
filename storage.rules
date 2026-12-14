@@ -28,11 +28,17 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
-    // Pièces des candidats : dépôt public (jamais remplacé ni relu par le public), consultation par l'admin
-    match /recrutement/candidatures/{offreId}/{candId}/{fichier} {
+    // Documents d'un candidat en attente de vérification : dépôt public (jamais remplacé ni relu par le public).
+    // La fonction recrutementCandidature les vérifie (pièces demandées par l'offre), puis les range ci-dessous.
+    match /recrutement/depots/{offreId}/{candId}/{fichier} {
       allow create: if candId.matches('^[A-Za-z0-9]{20}$')
         && request.resource.size < 10 * 1024 * 1024
         && (documentBureautique() || request.resource.contentType.matches('image/(jpeg|png)|application/zip'));
+      allow read, delete: if isAdmin();
+    }
+
+    // Dossiers des candidatures acceptées : rangés par la fonction recrutementCandidature, consultés par l'admin
+    match /recrutement/candidatures/{offreId}/{candId}/{fichier} {
       allow read, delete: if isAdmin();
     }
   }

@@ -1,4 +1,4 @@
-# Met à jour les fonctions Firebase d'ADILINE et du contenu du site à chaque publication sur main
+# Met à jour les fonctions Firebase d'ADILINE, des candidatures et du contenu du site à chaque publication sur main
 # qui touche le dossier functions/, ou à la demande (onglet Actions › Déployer les fonctions › Run workflow).
 #
 # Jamais la fonction e-learning : ses corrigés (functions/elearning/keys/) et la liste des comptes de
@@ -78,6 +78,6 @@ jobs:
       - name: Déploiement
         if: steps.key.outputs.ready == 'true'
         run: |
-          F=adilineChat,siteContent,siteFormationsChanged,siteAccompagnementsChanged,siteRealisationsChanged,siteBlogChanged,sitePartnersChanged,siteSettingsChanged,siteCoursesChanged,siteRecrutementChanged
+          F=adilineChat,recrutementCandidature,siteContent,siteFormationsChanged,siteAccompagnementsChanged,siteRealisationsChanged,siteBlogChanged,sitePartnersChanged,siteSettingsChanged,siteCoursesChanged,siteRecrutementChanged
           ONLY=$(echo "$F" | tr ',' '\n' | sed 's/^/functions:cicexf:/' | paste -sd, -)
           npx --yes firebase-tools@latest deploy --only "$ONLY" --project project-a93f5a0f-743d-4552-852 --non-interactive

@@ -195,33 +195,9 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Une offre accepte des candidatures tant qu'elle est ouverte et que sa date limite n'est pas passée
-    function offreOuverte(offreId) {
-      let chemin = /databases/$(database)/documents/recrutement_offres/$(offreId);
-      return exists(chemin)
-        && get(chemin).data.statut == 'ouverte'
-        && (get(chemin).data.get('clotureLe', null) == null || request.time < get(chemin).data.clotureLe);
-    }
-
-    // Candidatures : dépôt public contrôlé (une seule fois, jamais modifiable), consultation réservée à l'admin
+    // Candidatures : créées uniquement par la fonction recrutementCandidature, après vérification des pièces
+    // du dossier par ADI (le site ne peut plus les créer lui-même) ; consultation réservée à l'admin
     match /candidatures/{candId} {
-      allow create: if candId.matches('^[A-Za-z0-9]{20}$')
-        && request.resource.data.keys().hasOnly(['offreId', 'offreTitre', 'nom', 'prenoms', 'email', 'telephone', 'ville', 'message', 'fichiers', 'statut', 'createdAt'])
-        && request.resource.data.keys().hasAll(['offreId', 'nom', 'email', 'fichiers', 'statut', 'createdAt'])
-        && request.resource.data.offreId is string && request.resource.data.offreId.size() < 100
-        && request.resource.data.get('offreTitre', '') is string && request.resource.data.get('offreTitre', '').size() <= 200
-        && request.resource.data.nom is string && request.resource.data.nom.size() > 0 && request.resource.data.nom.size() <= 120
-        && request.resource.data.get('prenoms', '') is string && request.resource.data.get('prenoms', '').size() <= 160
-        && request.resource.data.email is string && request.resource.data.email.size() <= 200
-        && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
-        && request.resource.data.get('telephone', '') is string && request.resource.data.get('telephone', '').size() <= 40
-        && request.resource.data.get('ville', '') is string && request.resource.data.get('ville', '').size() <= 120
-        && request.resource.data.get('message', '') is string && request.resource.data.get('message', '').size() <= 4000
-        && request.resource.data.fichiers is list
-        && request.resource.data.fichiers.size() >= 1 && request.resource.data.fichiers.size() <= 8
-        && request.resource.data.statut == 'Nouvelle'
-        && request.resource.data.createdAt == request.time
-        && offreOuverte(request.resource.data.offreId);
       allow read, update, delete: if isAdmin();
     }
   }

@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Download, Eye, FileSpreadsheet,
-  FileText, Hash, Loader2, MapPin, MessageCircle, Paperclip, Send, Share2, Sparkles, UploadCloud, X
+  AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Download, Eye, FileSpreadsheet,
+  FileText, Hash, Loader2, Lock, MapPin, MessageCircle, Paperclip, Send, Share2, Sparkles, UploadCloud, X, XCircle
 } from 'lucide-react';
-import { openAdilineForCv } from '../lib/adilineApi';
+import { openAdilineForDossier } from '../lib/adilineApi';
 import {
-  acceptAttr, chargerDocument, dateLongue, envoyerCandidature, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
-  lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, offreOuverte, typeLabel, useOffresPubliques, verifierFichier,
-  type AnnexeOffre, type InfosCandidat, type OffreRecrutement
+  acceptAttr, chargerDocument, dateLongue, deposerCandidature, envoyerPiece, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
+  lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, nouvelIdCandidature, offreOuverte, typeLabel,
+  useOffresPubliques, verifierFichier,
+  type AnnexeOffre, type InfosCandidat, type OffreRecrutement, type VerificationDossier
 } from '../lib/recrutement';
 
 /** Onglet « Recrutement » (sous Actualités) : offres du CICEXF, documents à télécharger et candidature en ligne */
@@ -146,6 +147,13 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
   const ouverte = offreOuverte(offre);
   // Les TDR : le premier document PDF de l'offre
   const tdr = offre.annexes.find(a => estPdf(a.name)) || null;
+
+  // Lien « …#postuler » (donné par ADI) : la page s'ouvre directement sur le formulaire
+  useEffect(() => {
+    if (window.location.hash !== '#postuler') return;
+    const t = setTimeout(() => document.getElementById('postuler')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 700);
+    return () => clearTimeout(t);
+  }, [offre.id]);
 
   const consulter = (a: AnnexeOffre) => {
     // Sans lecteur PDF intégré (téléphones), le document s'ouvre dans un nouvel onglet ou l'application PDF
@@ -299,23 +307,25 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
         <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-brand-blue/5 p-5 ring-1 ring-brand-blue/15 dark:bg-sky-400/10 dark:ring-sky-400/20 sm:flex-row sm:items-center sm:p-6">
           <div className="flex-1">
             <p className="flex items-center gap-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
-              <Sparkles className="h-5 w-5 shrink-0 text-brand-blue dark:text-sky-300" /> Avant de postuler, faites vérifier votre CV par ADI
+              <Sparkles className="h-5 w-5 shrink-0 text-brand-blue dark:text-sky-300" /> Avant de postuler, faites vérifier votre dossier par ADI
             </p>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Envoyez votre CV (PDF ou Word) à notre assistante : elle le compare aux critères de cette offre et vous dit ce qui manque à votre dossier. C'est gratuit. Cette vérification ne vaut pas candidature : pour postuler, utilisez le formulaire ci-dessous.
+              Envoyez votre dossier à notre assistante (un PDF qui regroupe vos pièces, ou un fichier ZIP) : elle vous dit si toutes les pièces demandées y sont et le compare aux critères de l'offre. C'est gratuit.
+              Tout ce que vous déclarez sera vérifié par le cabinet (diplômes, attestations, références) : une fausse déclaration élimine la candidature.
+              Cette vérification ne vaut pas candidature : pour postuler, utilisez le formulaire ci-dessous.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => openAdilineForCv(offre.titre)}
+            onClick={() => openAdilineForDossier(offre.titre)}
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-blue px-5 py-3 text-sm font-bold text-white hover:bg-brand-blue-dark"
           >
-            <Sparkles className="h-4 w-4" /> Faire vérifier mon CV
+            <Sparkles className="h-4 w-4" /> Faire vérifier mon dossier
           </button>
         </div>
       )}
 
-      <div className="mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
+      <div id="postuler" className="mt-6 scroll-mt-28 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
         {ouverte ? (
           <FormulaireCandidature offre={offre} />
         ) : (
@@ -390,6 +400,59 @@ function LecteurDocument({ annexe, onFermer }: { annexe: AnnexeOffre; onFermer: 
 
 const VIDE: InfosCandidat = { nom: '', prenoms: '', email: '', telephone: '', ville: '', message: '' };
 
+const ICONE_PIECE = {
+  presente: <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />,
+  absente: <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />,
+  incomplete: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+};
+const LIBELLE_PIECE = { presente: 'Présente', absente: 'Manquante', incomplete: 'Incomplète' };
+
+/** Résultat du contrôle des pièces par ADI : ce qui est présent, ce qui manque */
+function ControlePieces({ verification, aRevoir }: { verification: VerificationDossier; aRevoir: boolean }) {
+  return (
+    <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4 dark:border-red-900 dark:bg-red-950/30 sm:p-5" role="alert">
+      <p className="flex items-center gap-2 font-display text-base font-extrabold text-red-800 dark:text-red-200">
+        <Lock className="h-5 w-5 shrink-0" /> ADI a vérifié votre dossier : il manque des pièces
+      </p>
+      <p className="mt-1 text-sm text-red-900/80 dark:text-red-200/80">
+        Vous ne pouvez pas encore postuler. Ajoutez les pièces manquantes (dans un nouveau fichier, ou en remplaçant votre PDF ou votre ZIP par une version complète), puis envoyez de nouveau votre candidature.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {verification.pieces.map((p, i) => (
+          <li key={i} className="flex items-start gap-2 rounded-xl bg-white/80 px-3 py-2 text-sm dark:bg-slate-900/60">
+            {ICONE_PIECE[p.statut]}
+            <span className="min-w-0">
+              <span className="font-bold text-slate-900 dark:text-white">{p.piece}</span>
+              <span className={`ml-2 text-xs font-bold ${p.statut === 'presente' ? 'text-emerald-700 dark:text-emerald-300' : p.statut === 'absente' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                {LIBELLE_PIECE[p.statut]}
+              </span>
+              {(p.remarque || p.document) && (
+                <span className="block text-xs text-slate-600 dark:text-slate-400">{p.remarque || p.document}</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {verification.illisibles.length > 0 && (
+        <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <p className="font-bold">Documents que l'assistante n'a pas pu lire :</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {verification.illisibles.map((d, i) => <li key={i}>{d.nom} : {d.raison}</li>)}
+          </ul>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
+        Astuce : donnez à chaque fichier le nom de la pièce qu'il contient (par exemple « Lettre de motivation.pdf »).
+      </p>
+      {aRevoir && (
+        <p className="mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+          Votre dossier a changé : envoyez votre candidature pour qu'ADI le vérifie de nouveau.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
   const [infos, setInfos] = useState<InfosCandidat>(VIDE);
   const [fichiers, setFichiers] = useState<File[]>([]);
@@ -397,14 +460,23 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
   const [piege, setPiege] = useState('');
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [refus, setRefus] = useState<string[]>([]);
-  const [progression, setProgression] = useState<number | null>(null);
+  const [etape, setEtape] = useState<'envoi' | 'verification' | null>(null);
+  const [progression, setProgression] = useState(0);
   const [erreurEnvoi, setErreurEnvoi] = useState('');
-  const [envoye, setEnvoye] = useState(false);
+  const [envoye, setEnvoye] = useState<VerificationDossier | null | false>(false);
+  // Contrôle des pièces refusé : l'envoi reste bloqué tant que le dossier n'a pas changé
+  const [controle, setControle] = useState<VerificationDossier | null>(null);
+  const [verrou, setVerrou] = useState(false);
   const [survol, setSurvol] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const haut = useRef<HTMLDivElement>(null);
+  const zoneControle = useRef<HTMLDivElement>(null);
+  // Une même candidature pendant les essais successifs : les documents déjà envoyés ne repartent pas
+  const [candId] = useState(nouvelIdCandidature);
+  const envoyes = useRef(new Map<File, string>());
 
   const total = useMemo(() => fichiers.reduce((s, f) => s + f.size, 0), [fichiers]);
+  const occupe = etape !== null;
   const set = (k: keyof InfosCandidat) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setInfos(v => ({ ...v, [k]: e.target.value }));
     if (erreurs[k]) setErreurs(v => ({ ...v, [k]: '' }));
@@ -421,16 +493,22 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
       else nouveaux.push(f);
     }
     const place = MAX_PIECES - fichiers.length;
-    if (nouveaux.length > place) rejets.push(`${MAX_PIECES} documents au maximum : réunissez certaines pièces dans un même PDF.`);
+    if (nouveaux.length > place) rejets.push(`${MAX_PIECES} documents au maximum : réunissez certaines pièces dans un même PDF ou dans un fichier ZIP.`);
     const ajoutes = nouveaux.slice(0, Math.max(0, place));
     const nouveauTotal = total + ajoutes.reduce((s, f) => s + f.size, 0);
     if (nouveauTotal > MAX_DOSSIER) {
       rejets.push(`Le dossier ne doit pas dépasser ${formatTaille(MAX_DOSSIER)} au total : compressez les fichiers les plus lourds.`);
-    } else {
+    } else if (ajoutes.length) {
       setFichiers(v => [...v, ...ajoutes]);
-      if (ajoutes.length) setErreurs(v => ({ ...v, fichiers: '' }));
+      setErreurs(v => ({ ...v, fichiers: '' }));
+      setVerrou(false);
     }
     setRefus(rejets);
+  };
+
+  const retirer = (i: number) => {
+    setFichiers(v => v.filter((_, j) => j !== i));
+    setVerrou(false);
   };
 
   const valider = () => {
@@ -439,7 +517,7 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
     if (!infos.prenoms.trim()) e.prenoms = 'Indiquez vos prénoms.';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(infos.email.trim())) e.email = 'Indiquez une adresse e-mail valide.';
     if (infos.telephone.replace(/\D/g, '').length < 8) e.telephone = 'Indiquez un numéro de téléphone joignable.';
-    if (!fichiers.length) e.fichiers = 'Ajoutez au moins un document (CV, lettre de motivation…).';
+    if (!fichiers.length) e.fichiers = 'Ajoutez vos documents (CV, lettre de motivation, annexes…).';
     if (!accord) e.accord = 'Votre accord est nécessaire pour étudier votre candidature.';
     setErreurs(e);
     return Object.keys(e).length === 0;
@@ -447,23 +525,41 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
 
   const envoyer = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (progression !== null) return;
+    if (occupe || verrou) return;
     setErreurEnvoi('');
     if (!valider()) return;
-    if (piege) { setEnvoye(true); return; } // robot : on ne garde rien
-    setProgression(0);
+    if (piege) { setEnvoye(null); return; } // robot : on ne garde rien
     try {
-      await envoyerCandidature(offre, infos, fichiers, setProgression);
-      setEnvoye(true);
-      haut.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // 1. Envoi des documents qui ne sont pas encore partis
+      setEtape('envoi');
+      const aEnvoyer = fichiers.filter(f => !envoyes.current.has(f));
+      const volume = aEnvoyer.reduce((s, f) => s + f.size, 0) || 1;
+      let fait = 0;
+      setProgression(0);
+      for (const f of aEnvoyer) {
+        const path = await envoyerPiece(offre.id, candId, f, (n) => setProgression(Math.min(99, Math.round(((fait + n) / volume) * 100))));
+        envoyes.current.set(f, path);
+        fait += f.size;
+      }
+      // 2. Vérification des pièces par ADI, puis enregistrement si le dossier est complet
+      setEtape('verification');
+      const r = await deposerCandidature(offre, candId, infos, fichiers.map(f => ({ path: envoyes.current.get(f)!, name: f.name })));
+      if (r.resultat === 'incomplet' && r.verification) {
+        setControle(r.verification);
+        setVerrou(true);
+        setTimeout(() => zoneControle.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+        return;
+      }
+      setEnvoye(r.verification);
+      setTimeout(() => haut.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
       setErreurEnvoi(e instanceof Error ? e.message : "Votre candidature n'a pas pu être envoyée. Réessayez.");
     } finally {
-      setProgression(null);
+      setEtape(null);
     }
   };
 
-  if (envoye) {
+  if (envoye !== false) {
     return (
       <div ref={haut} className="text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
@@ -472,6 +568,11 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
           Merci, {infos.prenoms.trim() || infos.nom.trim()}. Votre dossier pour le poste « {offre.titre} » ({fichiers.length} document{fichiers.length > 1 ? 's' : ''}) est
           entre les mains de notre équipe de recrutement. Nous vous contacterons à l'adresse {infos.email.trim()} ou par téléphone si votre profil est retenu.
         </p>
+        {envoye?.statut === 'complet' && envoye.pieces.length > 0 && (
+          <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <Sparkles className="h-4 w-4" /> ADI a vérifié votre dossier : toutes les pièces demandées sont présentes.
+          </p>
+        )}
       </div>
     );
   }
@@ -488,7 +589,8 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
     <div ref={haut}>
       <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">Postuler à cette offre</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-        Renseignez vos coordonnées et joignez vos documents : CV, lettre de motivation, diplômes, formulaires de l'offre complétés…
+        Renseignez vos coordonnées et joignez toutes les pièces demandées{offre.dossier ? ' (voir « Dossier de candidature » plus haut)' : ''}.
+        Les candidatures se déposent uniquement ici, sur la plateforme du CICEXF.
       </p>
 
       <form onSubmit={envoyer} noValidate className="pro-form mt-6 space-y-5">
@@ -509,14 +611,21 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
 
         <div>
           <p className="mb-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">Vos documents *</p>
+          <p className="mb-2 flex items-start gap-2 rounded-xl bg-brand-blue/5 p-3 text-xs text-slate-700 ring-1 ring-brand-blue/15 dark:bg-sky-400/10 dark:text-slate-300 dark:ring-sky-400/20">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue dark:text-sky-300" />
+            <span>
+              Déposez vos pièces en plusieurs fichiers, ou en un seul (un PDF qui regroupe tout, ou un fichier ZIP).
+              Avant l'envoi, <strong>ADI vérifie que toutes les pièces demandées sont dans votre dossier</strong> : s'il en manque une, l'envoi est bloqué et vous voyez ce qui manque.
+            </span>
+          </p>
           <div
             onDragOver={e => { e.preventDefault(); setSurvol(true); }}
             onDragLeave={() => setSurvol(false)}
-            onDrop={e => { e.preventDefault(); setSurvol(false); ajouter(e.dataTransfer.files); }}
-            onClick={() => input.current?.click()}
+            onDrop={e => { e.preventDefault(); setSurvol(false); if (!occupe) ajouter(e.dataTransfer.files); }}
+            onClick={() => { if (!occupe) input.current?.click(); }}
             role="button"
             tabIndex={0}
-            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click(); } }}
+            onKeyDown={e => { if (!occupe && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); input.current?.click(); } }}
             className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
               survol ? 'border-brand-emerald bg-emerald-50/60 dark:bg-emerald-950/20'
                 : erreurs.fichiers ? 'border-red-400' : 'border-slate-300 hover:border-brand-emerald dark:border-slate-700'
@@ -525,7 +634,7 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
             <UploadCloud className="h-8 w-8 text-brand-emerald" />
             <span className="text-sm font-bold text-slate-900 dark:text-white">Glissez vos fichiers ici ou cliquez pour les choisir</span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              PDF, Word, Excel, PowerPoint, images ou ZIP · {formatTaille(MAX_PIECE)} par fichier · {MAX_PIECES} fichiers et {formatTaille(MAX_DOSSIER)} au total
+              PDF, Word, Excel, PowerPoint, photos ou ZIP · {formatTaille(MAX_PIECE)} par fichier · {MAX_PIECES} fichiers et {formatTaille(MAX_DOSSIER)} au total
             </span>
             <input
               ref={input}
@@ -553,8 +662,8 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setFichiers(v => v.filter((_, j) => j !== i))}
-                    disabled={progression !== null}
+                    onClick={() => retirer(i)}
+                    disabled={occupe}
                     aria-label={`Retirer ${f.name}`}
                     className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-red-600 dark:hover:bg-slate-700 cursor-pointer"
                   >
@@ -566,12 +675,19 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
           )}
         </div>
 
+        {controle && (
+          <div ref={zoneControle}>
+            <ControlePieces verification={controle} aRevoir={!verrou} />
+          </div>
+        )}
+
         <div>
           <label className="flex items-start gap-3 !font-normal">
             <input type="checkbox" checked={accord} onChange={e => { setAccord(e.target.checked); setErreurs(v => ({ ...v, accord: '' })); }} className="mt-1 h-4 w-4 shrink-0 accent-[#003b6f]" />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               J'accepte que le CICEXF conserve ces informations et documents pour étudier ma candidature et me recontacter
               (voir notre <a href="/confidentialite" target="_blank" rel="noopener" className="font-semibold text-brand-blue underline dark:text-sky-300">politique de confidentialité</a>).
+              Je certifie que les informations de mon dossier sont exactes : elles pourront être vérifiées.
             </span>
           </label>
           {erreurs.accord && <p className="mt-1 text-xs font-semibold text-red-600">{erreurs.accord}</p>}
@@ -585,13 +701,22 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
 
         <button
           type="submit"
-          disabled={progression !== null}
-          className="inline-flex w-full items-center justify-center gap-2 bg-brand-emerald px-6 py-3 text-white hover:bg-brand-emerald-dark disabled:opacity-80 cursor-pointer sm:w-auto"
+          disabled={occupe || verrou}
+          className={`inline-flex w-full items-center justify-center gap-2 px-6 py-3 text-white disabled:cursor-not-allowed sm:w-auto ${
+            verrou ? 'bg-slate-400 dark:bg-slate-700' : 'bg-brand-emerald hover:bg-brand-emerald-dark disabled:opacity-80 cursor-pointer'
+          }`}
         >
-          {progression !== null
-            ? <><Loader2 className="h-4 w-4 animate-spin" /> Envoi de votre dossier… {progression} %</>
-            : <><Send className="h-4 w-4" /> Envoyer ma candidature</>}
+          {etape === 'envoi'
+            ? <><Loader2 className="h-4 w-4 animate-spin" /> Envoi de vos documents… {progression} %</>
+            : etape === 'verification'
+              ? <><Loader2 className="h-4 w-4 animate-spin" /> ADI vérifie votre dossier…</>
+              : verrou
+                ? <><Lock className="h-4 w-4" /> Envoi bloqué : pièce manquante</>
+                : <><Send className="h-4 w-4" /> Envoyer ma candidature</>}
         </button>
+        {etape === 'verification' && (
+          <p className="text-xs text-slate-500 dark:text-slate-400">La vérification prend en général moins d'une minute. Ne fermez pas cette page.</p>
+        )}
       </form>
     </div>
   );

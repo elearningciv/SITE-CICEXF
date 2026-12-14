@@ -11,8 +11,14 @@ import { SITE_URL } from '../seo';
  * - Les fichiers (annexes des offres, pièces des candidats) sont dans Firebase Storage :
  *   recrutement/annexes/<offre>/…  téléchargeables par tous (liens publics) ;
  *   recrutement/candidatures/<offre>/<candidature>/…  déposés par les candidats, lus par l'administration.
- * - Chaque candidature a une fiche Firestore « candidatures/<id> » (création publique contrôlée).
+ * - Chaque candidature a une fiche Firestore « candidatures/<id> ». Le site ne la crée pas lui-même :
+ *   il envoie les documents dans recrutement/depots/…, puis la fonction recrutementCandidature
+ *   fait vérifier par ADI que toutes les pièces demandées par l'offre y sont. S'il en manque une,
+ *   la candidature est refusée ; sinon, la fonction range les documents et crée la fiche.
  */
+
+/** Fonction du serveur : dépôt des candidatures et téléchargement des dossiers (ZIP) */
+export const RECRUTEMENT_FN_URL = 'https://europe-west1-project-a93f5a0f-743d-4552-852.cloudfunctions.net/recrutementCandidature';
 
 export type StatutOffre = 'brouillon' | 'ouverte' | 'cloturee';
 
@@ -49,6 +55,22 @@ export interface FichierCandidature {
   type: string;
 }
 
+export type StatutPiece = 'presente' | 'absente' | 'incomplete';
+
+export interface PieceVerifiee {
+  piece: string;
+  statut: StatutPiece;
+  document: string;
+  remarque: string;
+}
+
+/** Contrôle des pièces par ADI : complet, incomplet, ou non vérifié (panne de l'IA au moment du dépôt) */
+export interface VerificationDossier {
+  statut: 'complet' | 'incomplet' | 'non-verifie';
+  pieces: PieceVerifiee[];
+  illisibles: { nom: string; raison: string }[];
+}
+
 export const STATUTS_CANDIDATURE = ['Nouvelle', "En cours d'examen", 'Présélectionnée', 'Retenue', 'Non retenue'] as const;
 export type StatutCandidature = typeof STATUTS_CANDIDATURE[number];
 
@@ -65,6 +87,8 @@ export interface Candidature {
   fichiers: FichierCandidature[];
   statut: StatutCandidature;
   createdAt: Date | null;
+  /** Absente pour les candidatures déposées avant la vérification des pièces */
+  verification: VerificationDossier | null;
 }
 
 export const STATUT_LABEL: Record<StatutOffre, string> = { brouillon: 'Brouillon (non visible)', ouverte: 'Ouverte', cloturee: 'Clôturée' };
@@ -91,8 +115,9 @@ const TYPES: Record<string, { mime: string; label: string }> = {
 
 /** Annexes d'une offre (fiche de poste, termes de référence, formulaires) */
 export const EXT_ANNEXES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods'];
-/** Pièces d'une candidature */
-export const EXT_CANDIDATURE = [...EXT_ANNEXES, 'jpg', 'jpeg', 'png', 'zip'];
+/** Pièces d'une candidature : formats qu'ADI sait lire (pas les anciens .doc, .xls, .ppt) */
+export const EXT_CANDIDATURE = ['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'jpg', 'jpeg', 'png', 'zip'];
+const ANCIENS_FORMATS = ['doc', 'xls', 'ppt'];
 
 export const MAX_ANNEXE = 20 * 1024 * 1024;
 export const MAX_PIECE = 10 * 1024 * 1024;
@@ -122,7 +147,11 @@ const disposition = (name: string) =>
 
 /** Message d'erreur si le fichier ne peut pas être envoyé, sinon '' */
 export function verifierFichier(file: File, exts: string[], max: number): string {
-  if (!exts.includes(extensionOf(file.name))) return `« ${file.name} » : format non accepté.`;
+  const ext = extensionOf(file.name);
+  if (!exts.includes(ext) && ANCIENS_FORMATS.includes(ext)) {
+    return `« ${file.name} » : ancien format Office que notre assistante ne sait pas lire. Ouvrez-le, enregistrez-le en PDF (Fichier › Enregistrer sous › PDF), puis ajoutez le PDF.`;
+  }
+  if (!exts.includes(ext)) return `« ${file.name} » : format non accepté.`;
   if (file.size === 0) return `« ${file.name} » est vide.`;
   if (file.size > max) return `« ${file.name} » dépasse ${formatTaille(max)}.`;
   return '';
@@ -195,6 +224,8 @@ export function chargerDocument(a: AnnexeOffre): Promise<Blob> {
 }
 
 export const lienOffre = (id: string) => `${SITE_URL}/recrutement?offre=${encodeURIComponent(id)}`;
+/** Lien qui mène directement au formulaire de candidature de l'offre */
+export const lienPostuler = (id: string) => `${lienOffre(id)}#postuler`;
 
 /** Normalise une offre lue dans la copie publique ou dans la base */
 export function lireOffre(id: string, d: any): OffreRecrutement {
@@ -276,51 +307,50 @@ export interface InfosCandidat {
   message: string;
 }
 
-export async function envoyerCandidature(
-  offre: OffreRecrutement,
-  infos: InfosCandidat,
-  fichiers: File[],
-  onProgress: (pourcent: number) => void
-): Promise<void> {
-  const total = fichiers.reduce((s, f) => s + f.size, 0);
-  const id = idAleatoire(20);
-  const pieces: FichierCandidature[] = [];
-  let envoye = 0;
+/** Identifiant d'une nouvelle candidature (gardé pendant les essais successifs d'un même candidat) */
+export const nouvelIdCandidature = () => idAleatoire(20);
+
+/** Envoie un document du candidat dans la zone d'attente de vérification ; renvoie son chemin */
+export async function envoyerPiece(offreId: string, candId: string, file: File, onBytes: (n: number) => void): Promise<string> {
+  const path = `recrutement/depots/${offreId}/${candId}/${idAleatoire(6)}-${nomSur(file.name)}`;
   try {
-    for (let i = 0; i < fichiers.length; i++) {
-      const f = fichiers[i];
-      const path = `recrutement/candidatures/${offre.id}/${id}/${i + 1}-${nomSur(f.name)}`;
-      await envoyerFichier(path, f, (n) => onProgress(Math.min(99, Math.round(((envoye + n) / total) * 100))));
-      envoye += f.size;
-      pieces.push({ name: f.name.slice(0, 150), path, size: f.size, type: typeLabel(f.name) });
-    }
+    await envoyerFichier(path, file, onBytes);
+    return path;
   } catch (e) {
     console.error('Envoi des pièces :', e);
-    if (codeErreur(e) === 'storage/unauthorized') throw new Error("Un document n'a pas été accepté (format ou taille). Vérifiez vos fichiers, puis réessayez.");
+    if (codeErreur(e) === 'storage/unauthorized') throw new Error(`« ${file.name} » n'a pas été accepté (format ou taille). Vérifiez ce fichier, puis réessayez.`);
     if (codeErreur(e) === 'storage/retry-limit-exceeded') throw new Error("L'envoi des documents a été interrompu. Vérifiez votre connexion, puis réessayez.");
     throw new Error("L'envoi des documents n'a pas abouti. Réessayez dans un instant.");
   }
+}
+
+export interface ResultatDepot {
+  resultat: 'depose' | 'incomplet';
+  verification: VerificationDossier | null;
+}
+
+/** Fait vérifier le dossier par ADI ; la candidature n'est enregistrée que s'il est complet */
+export async function deposerCandidature(
+  offre: OffreRecrutement,
+  candId: string,
+  infos: InfosCandidat,
+  pieces: { path: string; name: string }[]
+): Promise<ResultatDepot> {
+  let res: Response;
   try {
-    const [{ db }, fs] = await Promise.all([import('../firebase'), import('firebase/firestore')]);
-    await fs.setDoc(fs.doc(db, 'candidatures', id), {
-      offreId: offre.id,
-      offreTitre: offre.titre.slice(0, 200),
-      nom: infos.nom.trim().slice(0, 120),
-      prenoms: infos.prenoms.trim().slice(0, 160),
-      email: infos.email.trim().toLowerCase().slice(0, 200),
-      telephone: infos.telephone.trim().slice(0, 40),
-      ville: infos.ville.trim().slice(0, 120),
-      message: infos.message.trim().slice(0, 4000),
-      fichiers: pieces,
-      statut: 'Nouvelle',
-      createdAt: fs.serverTimestamp()
+    res = await fetch(RECRUTEMENT_FN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'deposer', offreId: offre.id, candId, infos, fichiers: pieces, accord: true }),
+      signal: AbortSignal.timeout(5 * 60 * 1000)
     });
   } catch (e) {
-    console.error('Enregistrement de la candidature :', e);
-    if (codeErreur(e) === 'permission-denied') throw new Error("Cette offre n'accepte plus de candidatures (date limite dépassée ou offre clôturée).");
-    throw new Error("Votre candidature n'a pas pu être enregistrée. Réessayez dans un instant.");
+    console.error('Dépôt de la candidature :', e);
+    throw new Error("La vérification de votre dossier n'a pas abouti (connexion interrompue). Réessayez : vos documents déjà envoyés sont gardés.");
   }
-  onProgress(100);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Votre candidature n'a pas pu être enregistrée. Réessayez dans un instant.");
+  return data as ResultatDepot;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -398,7 +428,10 @@ export async function chargerCandidatures(): Promise<Candidature[]> {
       message: x.message || '',
       fichiers: Array.isArray(x.fichiers) ? x.fichiers : [],
       statut: (STATUTS_CANDIDATURE as readonly string[]).includes(x.statut) ? x.statut : 'Nouvelle',
-      createdAt: x.createdAt && typeof x.createdAt.toDate === 'function' ? x.createdAt.toDate() : null
+      createdAt: x.createdAt && typeof x.createdAt.toDate === 'function' ? x.createdAt.toDate() : null,
+      verification: x.verification && typeof x.verification === 'object'
+        ? { statut: x.verification.statut, pieces: Array.isArray(x.verification.pieces) ? x.verification.pieces : [], illisibles: Array.isArray(x.verification.illisibles) ? x.verification.illisibles : [] }
+        : null
     };
   });
 }
@@ -412,4 +445,22 @@ export async function supprimerCandidature(c: Candidature): Promise<void> {
   for (const f of c.fichiers) await supprimerFichier(f.path);
   const [{ db }, fs] = await Promise.all([import('../firebase'), import('firebase/firestore')]);
   await fs.deleteDoc(fs.doc(db, 'candidatures', c.id));
+}
+
+/**
+ * Télécharge en un fichier ZIP tous les dossiers d'une offre (ou celui d'un candidat), rangés par candidat.
+ * Le serveur vérifie la connexion de l'administrateur et donne un lien valable 5 minutes, une seule fois.
+ */
+export async function telechargerDossiersZip(offreId: string, candId?: string): Promise<void> {
+  const { auth } = await import('../firebaseAuth');
+  const jeton = await auth.currentUser?.getIdToken();
+  if (!jeton) throw new Error('Connexion administrateur requise. Reconnectez-vous, puis réessayez.');
+  const res = await fetch(RECRUTEMENT_FN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+    body: JSON.stringify({ action: 'ticketZip', offreId, candId })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.url) throw new Error(data.error || 'Le téléchargement n\'a pas pu démarrer. Réessayez.');
+  window.location.assign(data.url);
 }

@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle, Briefcase, CalendarClock, Check, Copy, Download, Eye, FileSpreadsheet, FileText, Inbox, Loader2,
-  Lock, Mail, Pencil, Phone, Plus, RefreshCw, Trash2, Unlock, UploadCloud, Users, X
+  AlertCircle, ArrowLeft, Briefcase, CalendarClock, Check, Copy, Download, Eye, FileSpreadsheet, FileText, FolderArchive, FolderOpen,
+  Inbox, Loader2, Lock, Mail, Pencil, Phone, Plus, RefreshCw, ShieldCheck, Trash2, Unlock, UploadCloud, Users, X
 } from 'lucide-react';
 import {
   acceptAttr, changerStatutCandidature, chargerCandidatures, CONTRATS, dateLongue, ecouterOffres, enregistrerOffre,
   EXT_ANNEXES, extensionOf, finDateLimite, formatTaille, lienFichier, lienOffre, MAX_ANNEXE, nouvelIdOffre,
   offreOuverte, STATUT_LABEL, STATUTS_CANDIDATURE, supprimerCandidature, supprimerFichier, supprimerOffre,
-  televerserAnnexe, verifierFichier,
+  telechargerDossiersZip, televerserAnnexe, verifierFichier,
   type AnnexeOffre, type Candidature, type OffreRecrutement, type StatutCandidature, type StatutOffre
 } from '../lib/recrutement';
 
@@ -360,6 +360,10 @@ function EditeurOffre({ initiale, nouvelle, onFermer, onCopier }: {
         </div>
         <div className="md:col-span-2">
           <label className={label} htmlFor="off-dossier">Pièces à fournir par les candidats</label>
+          <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            Une pièce par ligne. Avant chaque envoi, ADI vérifie que toutes ces pièces sont dans le dossier du candidat : s'il en manque une, l'envoi est bloqué.
+            Écrivez « (facultatif) » après une pièce qui n'est pas obligatoire.
+          </p>
           <textarea id="off-dossier" className={`${champ} min-h-[100px]`} value={offre.dossier} onChange={e => set('dossier', e.target.value)} maxLength={5000}
             placeholder={"- CV actualisé\n- Lettre de motivation\n- Formulaire de candidature (annexe) dûment rempli"} />
         </div>
@@ -451,6 +455,34 @@ const STYLE_STATUT: Record<StatutCandidature, string> = {
 
 const csv = (v: string) => `"${v.replace(/"/g, '""')}"`;
 
+/** Résultat du contrôle des pièces par ADI au moment du dépôt */
+function BadgeVerification({ c }: { c: Candidature }) {
+  const v = c.verification;
+  if (!v) return null;
+  if (v.statut === 'complet') {
+    return (
+      <span title={v.pieces.map(p => `${p.piece} : ${p.document || 'présente'}`).join('\n')} className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+        <ShieldCheck className="h-3 w-3" /> Pièces vérifiées par ADI
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+      <AlertCircle className="h-3 w-3" /> Pièces à contrôler (vérification automatique impossible)
+    </span>
+  );
+}
+
+interface DossierOffre {
+  id: string;
+  titre: string;
+  reference: string;
+  total: number;
+  nouvelles: number;
+  derniere: Date | null;
+  supprimee: boolean;
+}
+
 function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filtreOffre, setFiltreOffre, onInfo }: {
   candidatures: Candidature[] | null;
   setCandidatures: React.Dispatch<React.SetStateAction<Candidature[] | null>>;
@@ -464,14 +496,23 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
   const [recherche, setRecherche] = useState('');
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [occupe, setOccupe] = useState('');
+  const [zip, setZip] = useState('');
   const [erreurAction, setErreurAction] = useState('');
 
-  // Offres citées par les candidatures, même supprimées depuis
-  const choixOffres = useMemo(() => {
-    const m = new Map<string, string>(offres.map(o => [o.id, o.titre]));
-    for (const c of candidatures || []) if (!m.has(c.offreId)) m.set(c.offreId, `${c.offreTitre} (offre supprimée)`);
-    return Array.from(m.entries());
+  // Un dossier par offre : les offres publiées, et celles supprimées depuis qui ont reçu des candidatures
+  const dossiers = useMemo(() => {
+    const m = new Map<string, DossierOffre>(offres.map(o => [o.id, { id: o.id, titre: o.titre, reference: o.reference, total: 0, nouvelles: 0, derniere: null, supprimee: false }]));
+    for (const c of candidatures || []) {
+      let d = m.get(c.offreId);
+      if (!d) { d = { id: c.offreId, titre: c.offreTitre, reference: '', total: 0, nouvelles: 0, derniere: null, supprimee: true }; m.set(c.offreId, d); }
+      d.total++;
+      if (c.statut === 'Nouvelle') d.nouvelles++;
+      if (c.createdAt && (!d.derniere || c.createdAt > d.derniere)) d.derniere = c.createdAt;
+    }
+    return Array.from(m.values()).sort((a, b) =>
+      Number(b.total > 0) - Number(a.total > 0) || (b.derniere?.getTime() || 0) - (a.derniere?.getTime() || 0) || a.titre.localeCompare(b.titre));
   }, [offres, candidatures]);
+  const dossier = dossiers.find(d => d.id === filtreOffre) || null;
 
   const liste = useMemo(() => {
     const q = recherche.trim().toLowerCase();
@@ -511,11 +552,27 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
     }
   };
 
+  /** Tous les dossiers d'une offre (ou celui d'un candidat) en un fichier ZIP, un dossier par candidat */
+  const telechargerZip = async (offreId: string, candId?: string) => {
+    const cle = candId || offreId;
+    setZip(cle); setErreurAction('');
+    try {
+      await telechargerDossiersZip(offreId, candId);
+      onInfo('Préparation du fichier ZIP : le téléchargement démarre dans quelques secondes.');
+    } catch (e) {
+      console.error('ZIP :', e);
+      setErreurAction(e instanceof Error ? e.message : 'Le téléchargement n\'a pas pu démarrer. Réessayez.');
+    } finally {
+      setTimeout(() => setZip(z => (z === cle ? '' : z)), 4000);
+    }
+  };
+
   const exporter = () => {
     const lignes = [
-      ['Date', 'Offre', 'Nom', 'Prénoms', 'E-mail', 'Téléphone', 'Ville / pays', 'Statut', 'Documents', 'Message'],
+      ['Date', 'Offre', 'Nom', 'Prénoms', 'E-mail', 'Téléphone', 'Ville / pays', 'Statut', 'Pièces vérifiées par ADI', 'Documents', 'Message'],
       ...liste.map(c => [
         c.createdAt ? c.createdAt.toLocaleString('fr-FR') : '', c.offreTitre, c.nom, c.prenoms, c.email, c.telephone, c.ville, c.statut,
+        !c.verification ? '' : c.verification.statut === 'complet' ? 'Complet' : 'À contrôler',
         c.fichiers.map(f => f.name).join(' ; '), c.message
       ])
     ];
@@ -534,14 +591,87 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
   }
 
   const select = 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+  const boutonZip = (offreId: string, total: number, libelle: string, candId?: string) => (
+    <button
+      onClick={() => telechargerZip(offreId, candId)}
+      disabled={!total || zip === (candId || offreId)}
+      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-xs font-bold text-white hover:bg-brand-blue-dark disabled:opacity-50 cursor-pointer"
+    >
+      {zip === (candId || offreId) ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderArchive className="h-4 w-4" />} {libelle}
+    </button>
+  );
+  const messages = (
+    <>
+      {erreur && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreur}</p>}
+      {erreurAction && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreurAction}</p>}
+    </>
+  );
 
+  // Les dossiers, un par offre
+  if (!filtreOffre) {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Les candidatures sont rangées par offre. Ouvrez un dossier pour les consulter, ou téléchargez-les toutes en un fichier ZIP (un dossier par candidat, avec la liste des candidats).
+          </p>
+          <button onClick={exporter} disabled={!liste.length} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer">
+            <Download className="h-4 w-4" /> Exporter toute la liste (Excel)
+          </button>
+        </div>
+        {messages}
+        {dossiers.length === 0 && (
+          <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            Aucune offre et aucune candidature pour le moment.
+          </p>
+        )}
+        <div className="grid gap-3 md:grid-cols-2">
+          {dossiers.map(d => (
+            <div key={d.id} className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+              <div className="flex items-start gap-3">
+                <FolderOpen className={`h-9 w-9 shrink-0 ${d.total ? 'text-amber-500' : 'text-slate-300 dark:text-slate-600'}`} />
+                <div className="min-w-0">
+                  <p className="font-bold leading-snug text-slate-900 dark:text-white">{d.titre}{d.supprimee ? ' (offre supprimée)' : ''}</p>
+                  {d.reference && <p className="text-xs text-slate-500">{d.reference}</p>}
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    {d.total ? `${d.total} candidature${d.total > 1 ? 's' : ''}` : 'Aucune candidature'}
+                    {d.nouvelles > 0 && <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-black text-white">{d.nouvelles} nouvelle{d.nouvelles > 1 ? 's' : ''}</span>}
+                    {d.derniere && <span className="font-normal text-slate-500">dernière le {d.derniere.toLocaleDateString('fr-FR')}</span>}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setFiltreOffre(d.id)} disabled={!d.total} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+                  <FolderOpen className="h-4 w-4" /> Ouvrir le dossier
+                </button>
+                {boutonZip(d.id, d.total, 'Tout télécharger (ZIP)')}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Les candidatures d'une offre
   return (
     <div className="space-y-3">
+      <button onClick={() => { setFiltreOffre(''); setFiltreStatut(''); setRecherche(''); }} className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-blue hover:underline dark:text-sky-300 cursor-pointer">
+        <ArrowLeft className="h-4 w-4" /> Tous les dossiers
+      </button>
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl bg-amber-50/70 p-4 dark:bg-amber-950/20">
+        <div className="flex min-w-0 items-start gap-3">
+          <FolderOpen className="h-9 w-9 shrink-0 text-amber-500" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Dossier de l'offre</p>
+            <p className="font-bold leading-snug text-slate-900 dark:text-white">{dossier?.titre || filtreOffre}{dossier?.supprimee ? ' (offre supprimée)' : ''}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{dossier ? `${dossier.total} candidature${dossier.total > 1 ? 's' : ''}` : ''}</p>
+          </div>
+        </div>
+        {boutonZip(filtreOffre, dossier?.total || 0, 'Tout télécharger (ZIP)')}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
-        <select value={filtreOffre} onChange={e => setFiltreOffre(e.target.value)} className={`${select} max-w-full sm:max-w-xs`}>
-          <option value="">Toutes les offres</option>
-          {choixOffres.map(([id, titre]) => <option key={id} value={id}>{titre}</option>)}
-        </select>
         <select value={filtreStatut} onChange={e => setFiltreStatut(e.target.value)} className={select}>
           <option value="">Tous les statuts</option>
           {STATUTS_CANDIDATURE.map(s => <option key={s} value={s}>{s}</option>)}
@@ -552,12 +682,11 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
         </button>
       </div>
 
-      {erreur && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreur}</p>}
-      {erreurAction && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreurAction}</p>}
+      {messages}
 
       {liste.length === 0 && (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          {candidatures.length ? 'Aucune candidature ne correspond à ces filtres.' : 'Aucune candidature reçue pour le moment.'}
+          Aucune candidature ne correspond à ces filtres.
         </p>
       )}
 
@@ -567,10 +696,10 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${STYLE_STATUT[c.statut]}`}>{c.statut}</span>
+                <BadgeVerification c={c} />
                 <span className="text-xs text-slate-500">{c.createdAt ? c.createdAt.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
               </div>
               <p className="mt-1 font-bold text-slate-900 dark:text-white">{c.prenoms} {c.nom}</p>
-              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">{c.offreTitre}</p>
               <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 <a href={`mailto:${c.email}`} className="inline-flex items-center gap-1 font-semibold text-brand-blue hover:underline dark:text-sky-300"><Mail className="h-3.5 w-3.5" /> {c.email}</a>
                 {c.telephone && <a href={`tel:${c.telephone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1 font-semibold text-brand-blue hover:underline dark:text-sky-300"><Phone className="h-3.5 w-3.5" /> {c.telephone}</a>}
@@ -578,6 +707,7 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              {boutonZip(c.offreId, c.fichiers.length, 'Son dossier (ZIP)', c.id)}
               <select value={c.statut} disabled={occupe === c.id} onChange={e => changerStatut(c, e.target.value as StatutCandidature)} className={select} aria-label="Statut de la candidature">
                 {STATUTS_CANDIDATURE.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -599,6 +729,19 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
               </li>
             ))}
           </ul>
+
+          {c.verification && c.verification.pieces.length > 0 && (
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer font-bold text-slate-600 dark:text-slate-400">Pièces contrôlées par ADI</summary>
+              <ul className="mt-1.5 space-y-1 pl-1">
+                {c.verification.pieces.map((p, i) => (
+                  <li key={i} className="text-slate-700 dark:text-slate-300">
+                    <span className="font-semibold">{p.piece}</span> : {p.statut === 'presente' ? 'présente' : p.statut === 'absente' ? 'absente' : 'incomplète'}{p.document ? ` (${p.document})` : ''}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
 
           {c.message && (
             <div className="mt-3">
