@@ -72,6 +72,7 @@ function formatDuration(totalSeconds: number): string {
 // Contacts in ADI's answers are clickable: the cabinet's WhatsApp number opens WhatsApp,
 // other Ivorian numbers start a call, e-mail addresses open the mail app, web addresses open the page.
 const WHATSAPP_DIGITS = '2250701970065';
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const CONTACT_RE = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:\+?225[\s.-]?)?(?:0[1579]|2[1-7])(?:[\s.-]?\d{2}){4})|((?:https?:\/\/|www\.)[^\s<)]+[^\s<).,;:!?])/g;
 const LINK_CLASS = 'font-semibold text-brand-blue underline underline-offset-2 hover:text-brand-blue-dark dark:text-sky-300 break-words';
 
@@ -199,6 +200,11 @@ Comment puis-je vous accompagner aujourd'hui ?`,
   const audioFileInputRef = useRef<HTMLInputElement>(null);
   
   // Multimodal file attachment
+  const [attachedFile, setAttachedFile] = useState<{
+    name: string;
+    mimeType: string;
+    data: string; // Base64
+  } | null>(null);
 
   // Conseiller de parcours modal / step
   const [showAdvisorModal, setShowAdvisorModal] = useState(false);
@@ -233,6 +239,7 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     registration.start(requestText);
   };
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Every finished message goes to this visitor's conversation file in the admin
   const loggedIds = useRef(new Set(['welcome']));
@@ -515,6 +522,42 @@ Comment puis-je vous accompagner aujourd'hui ?`,
   };
 
   // File upload handler (PDF, Word .docx or image)
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    if (file.size > 8 * 1024 * 1024) {
+      alert("Le fichier est trop volumineux. La taille maximale est de 8 Mo.");
+      return;
+    }
+
+    // Some phones give no file type: deduce it from the extension
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const mimeType = ext === 'docx' ? DOCX_MIME
+      : ext === 'pdf' ? 'application/pdf'
+      : ext === 'zip' ? 'application/zip'
+      : ext === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      : ext === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+      : file.type.startsWith('image/') ? file.type
+      : '';
+    if (!mimeType) {
+      alert(['doc', 'xls', 'ppt'].includes(ext)
+        ? "Cet ancien format Office (.doc, .xls, .ppt) ne peut pas être lu. Enregistrez le document en PDF, puis joignez-le à nouveau."
+        : "Formats acceptés : PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), image ou fichier ZIP.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const picked = { name: file.name, mimeType, data: (reader.result as string).split(',')[1] };
+      // Sent at once: visitors expect ADI to read the document as soon as it is chosen.
+      // While ADI is still answering, it waits above the input until the next message.
+      if (isStreaming) setAttachedFile(picked);
+      else void handleSendMessage(undefined, picked);
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Process SSE or JSON stream response from ADI server
   const processServerStream = async (response: Response, assistantMsgId: string, query: string) => {
@@ -702,28 +745,33 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     return false;
   };
 
-  const handleSendMessage = async (textToSend?: string) => {
+  // fileToSend: a document the visitor has just picked, sent at once (the state is not updated yet)
+  const handleSendMessage = async (textToSend?: string, fileToSend?: typeof attachedFile) => {
     const query = (textToSend || inputText).trim();
-    if (!query || isStreaming) return;
+    const file = fileToSend || attachedFile;
+    if ((!query && !file) || isStreaming) return;
 
     const userMessageId = 'u_' + Date.now();
     const userMessage: ChatMessage = {
       id: userMessageId,
       role: 'user',
-      text: query,
-      timestamp: new Date()
+      text: query || `Analyse du document joint : ${file?.name}`,
+      timestamp: new Date(),
+      attachmentName: file?.name
     };
 
     setMessages(prev => [...prev, userMessage]);
     setInputText('');
 
     // Guided registration: answers stay in the browser, no AI call
-    if (registration.handle(query)) return;
-    if (query.length < 120 && REGISTRATION_RE.test(query) && !CATALOGUE_RE.test(query)) {
+    if (!file && registration.handle(query)) return;
+    if (!file && query.length < 120 && REGISTRATION_RE.test(query) && !CATALOGUE_RE.test(query)) {
       registration.start(query);
       return;
     }
 
+    const currentAttachment = file;
+    setAttachedFile(null);
     setIsStreaming(true);
 
     const assistantMsgId = 'a_' + Date.now();
@@ -751,7 +799,12 @@ Comment puis-je vous accompagner aujourd'hui ?`,
         body: JSON.stringify({
           message: query,
           history: recentHistory,
-          conversationId: getVisitorId()
+          conversationId: getVisitorId(),
+          attachment: currentAttachment ? {
+            mimeType: currentAttachment.mimeType,
+            data: currentAttachment.data,
+            name: currentAttachment.name
+          } : undefined
         })
       });
 
@@ -1279,6 +1332,24 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
           <div ref={messagesEndRef} />
         </div>
 
+        {/* ATTACHMENT PREVIEW PILL */}
+        {attachedFile && (
+          <div className="px-4 py-2 bg-blue-50 dark:bg-slate-850 border-t border-blue-100 dark:border-slate-800 flex items-center justify-between text-xs">
+            <div className="flex items-center space-x-2 truncate">
+              <Paperclip className="w-3.5 h-3.5 text-brand-blue shrink-0" />
+              <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                Fichier prêt à être analysé : {attachedFile.name}
+              </span>
+            </div>
+            <button
+              onClick={() => setAttachedFile(null)}
+              className="text-slate-400 hover:text-slate-600 p-1"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* VOICE ERROR BANNER */}
         {voiceError && (
           <div className="mx-3 mb-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-center justify-between animate-in fade-in">
@@ -1409,6 +1480,25 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
               }}
               className="flex items-end space-x-1.5"
             >
+              {/* Attachment input hidden */}
+              <input 
+                type="file" 
+                ref={fileInputRef} 
+                onChange={handleFileUpload} 
+                accept={`application/pdf,.docx,${DOCX_MIME},.xlsx,.pptx,.zip,application/zip,image/*`}
+                className="hidden" 
+              />
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="p-2.5 text-slate-500 hover:text-brand-blue hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                title="Joindre un document (PDF, Word, Excel, image ou ZIP)"
+                aria-label="Joindre un fichier"
+              >
+                <Paperclip className="w-4 h-4" />
+              </button>
+
               {/* Voice Note Button */}
               <button
                 type="button"
@@ -1440,7 +1530,7 @@ Vous recevrez votre devis proforma et la fiche d'inscription officielle par cour
 
               <button
                 type="submit"
-                disabled={!inputText.trim() || isStreaming}
+                disabled={(!inputText.trim() && !attachedFile) || isStreaming}
                 className="p-2.5 bg-brand-blue text-white rounded-xl hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
                 aria-label="Envoyer"
               >
