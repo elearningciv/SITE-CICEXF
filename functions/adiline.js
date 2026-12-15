@@ -28,6 +28,7 @@ const PAGES = fs.readFileSync(path.join(__dirname, 'knowledge', 'pages.md'), 'ut
 if (!getApps().length) initializeApp();
 const db = getFirestore(DATABASE_ID);
 const { readSiteContent } = require('./siteContent');
+const { lectureOffre, lignesPieces, texteGrille } = require('./lectureOffre');
 const ai = new GoogleGenAI({ vertexai: true, project: PROJECT_ID, location: 'global' });
 
 // ---------------------------------------------------------------------------
@@ -91,6 +92,9 @@ async function buildRecrutements(offres) {
       const fin = finDateLimite(o.dateLimite);
       const enCours = o.statut === 'ouverte' && (!fin || now <= fin.getTime());
       const annexes = Array.isArray(o.annexes) ? o.annexes : [];
+      // Lecture complète de l'offre par ADI (faite à sa publication) : fiche de lecture et texte de tous ses documents
+      const lecture = await lectureOffre({ ...o }, { attendre: false }).catch(() => null);
+      const fiche = lecture && lecture.fiche;
       return {
         enCours,
         offre: {
@@ -102,14 +106,27 @@ async function buildRecrutements(offres) {
           dateLimite: fin ? dateFr(fin) : 'non précisée',
           publieeLe: o.publieLe ? dateFr(new Date(o.publieLe)) : undefined,
           presentation: o.description || undefined,
-          piecesAFournir: o.dossier || undefined,
+          piecesAFournir: o.dossier || lignesPieces(fiche) || undefined,
+          ficheDeLecture: fiche && enCours ? {
+            resume: fiche.resume || undefined,
+            mission: fiche.mission || undefined,
+            calendrier: fiche.calendrier || undefined,
+            piecesPlusTard: fiche.piecesPlusTard.length ? fiche.piecesPlusTard : undefined,
+            piecesFacultatives: fiche.piecesFacultatives.length ? fiche.piecesFacultatives : undefined,
+            formatDuDepot: fiche.formatDepot || undefined,
+            criteresEliminatoires: fiche.eliminatoires.length ? fiche.eliminatoires : undefined,
+            profilRecherche: fiche.profil,
+            grilleDeNotation: texteGrille(fiche) || undefined,
+            noteMinimale: fiche.seuil ? `${fiche.seuil} sur ${fiche.totalGrille || 100}` : undefined,
+            procedureDeSelection: fiche.procedure || undefined,
+            contacts: fiche.contacts || undefined
+          } : undefined,
           lienDeLOffre: `${RECRUTEMENT_URL}?offre=${encodeURIComponent(o.id)}`,
           lienPourPostuler: `${RECRUTEMENT_URL}?offre=${encodeURIComponent(o.id)}#postuler`,
-          documents: await Promise.all(annexes.map(async (a) => ({
-            nom: a.name,
-            // The full text is only useful while candidates can still apply
-            texte: enCours ? await annexeText(a) : undefined
-          })))
+          // Le texte complet ne sert que tant que les candidatures sont ouvertes
+          documents: enCours && lecture && lecture.texte
+            ? [{ nom: `Texte complet de l'offre et de ses documents (${annexes.map((a) => a.name).join(', ') || 'aucun document joint'})`, texte: lecture.texte.slice(0, 100000) }]
+            : await Promise.all(annexes.map(async (a) => ({ nom: a.name, texte: enCours ? await annexeText(a) : undefined })))
         }
       };
     }));
@@ -211,7 +228,7 @@ ${JSON.stringify(live)}
 === RECRUTEMENTS DU CABINET : offres publiées sur la page Recrutement du site (fait foi) ===
 Comment présenter les recrutements :
 - Dès qu'un visiteur parle de recrutement, d'emploi, de poste, de stage, de consultance, d'appel à candidatures, d'AMI ou demande s'il peut travailler avec le cabinet, présente chaque offre « En cours » : intitulé, référence, nature du contrat, lieu, période de la mission si elle est indiquée, date limite, puis en quelques points les missions et le profil recherché.
-- Pour les détails (contexte, missions, profil, critères, composition du dossier, sélection, façon de postuler), appuie-toi sur le texte des documents joints à l'offre : c'est le document officiel. Réponds aussi aux questions précises du candidat à partir de ce texte.
+- Pour les détails (contexte, missions, profil, critères, composition du dossier, sélection, façon de postuler), appuie-toi sur la « ficheDeLecture » de l'offre (pièces, critères éliminatoires, grille de notation, note minimale, calendrier, procédure) et sur le texte complet de ses documents : c'est le document officiel. Réponds aussi aux questions précises du candidat à partir de ce texte (une annexe, un modèle, un barème, une date…), en citant le document quand c'est utile. Si l'information n'y est pas, dis-le plutôt que de la deviner.
 - Les candidatures se déposent UNIQUEMENT sur la plateforme du CICEXF, avec le formulaire « Postuler à cette offre » de la page de l'offre. Chaque offre a son propre lien pour postuler (« lienPourPostuler ») : donne toujours celui de l'offre concernée, jamais celui d'une autre. N'indique jamais d'autre voie (e-mail, WhatsApp, dépôt au bureau), même si le document de l'offre en cite une : le cabinet n'accepte plus que les dossiers déposés sur la plateforme. Chaque fois que tu parles de l'envoi d'un dossier, même dans une réponse sur un autre point, rappelle-le avec ce lien.
 - Sur la plateforme, le candidat dépose ses pièces en plusieurs fichiers ou en un seul (un PDF qui regroupe tout, ou un fichier ZIP) : PDF, Word, Excel, PowerPoint, photos ou ZIP, 10 Mo par fichier, 8 fichiers et 25 Mo au plus. Avant l'envoi, ADI vérifie que toutes les pièces demandées par l'offre y sont : s'il en manque une, l'envoi est bloqué et le candidat voit ce qui manque ; il complète alors son dossier et renvoie. Une fois le dossier envoyé, ADI l'évalue aussitôt selon la grille de notation de l'offre et donne sa note au candidat : les candidats qui atteignent le minimum de points demandé sont contactés pour la suite de la sélection. Rappelle les pièces à fournir et la date limite.
 - Indique que la page de l'offre permet de lire les termes de référence directement sur le site (bouton « Consulter les TDR ») ou de les télécharger (« Télécharger les TDR »). Donne toujours le lien de l'offre (lienPourPostuler mène directement au formulaire).
@@ -395,11 +412,23 @@ async function discoverModels() {
   return discovered;
 }
 
+/**
+ * Appel à Gemini avec le premier modèle disponible.
+ * params.reflexion ('LOW' ou 'MEDIUM') : réflexion plus courte, donc réponse plus rapide, pour les tâches simples
+ */
+function avecReflexion(params, model) {
+  const { reflexion, ...p } = params;
+  if (!reflexion) return p;
+  if (/gemini-[3-9]/.test(model)) return { ...p, config: { ...p.config, thinkingConfig: { thinkingLevel: reflexion } } };
+  if (/gemini-2\.5/.test(model)) return { ...p, config: { ...p.config, thinkingConfig: { thinkingBudget: reflexion === 'LOW' ? 1024 : 4096 } } };
+  return p;
+}
+
 async function generate(params) {
   const tried = new Set();
   const attempt = async (model) => {
     tried.add(model);
-    const res = await ai.models.generateContent({ ...params, model });
+    const res = await ai.models.generateContent({ ...avecReflexion(params, model), model });
     if (workingModel !== model) logger.info('Modèle retenu', { model });
     workingModel = model;
     return res;

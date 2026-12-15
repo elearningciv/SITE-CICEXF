@@ -283,6 +283,41 @@ export function lireOffre(id: string, d: any): OffreRecrutement {
 const parDate = (a: OffreRecrutement, b: OffreRecrutement) =>
   Number(offreOuverte(b)) - Number(offreOuverte(a)) || b.publieLe.localeCompare(a.publieLe);
 
+const piecesLues = new Map<string, Promise<string>>();
+
+/**
+ * Pièces à fournir relevées par ADI dans les documents de l'offre, quand l'administration
+ * n'a pas rempli « Pièces à fournir » ; chaîne vide sinon.
+ */
+export function usePiecesLues(offre: OffreRecrutement): string {
+  const saisi = offre.dossier.trim();
+  const [texte, setTexte] = useState('');
+  useEffect(() => {
+    if (saisi || offre.statut !== 'ouverte') { setTexte(''); return; }
+    const cle = `${offre.id}|${offre.majLe}`;
+    if (!piecesLues.has(cle)) {
+      piecesLues.set(cle, fetch(RECRUTEMENT_FN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pieces', offreId: offre.id }),
+        signal: AbortSignal.timeout(5 * 60 * 1000)
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then((d: { pieces?: string[]; format?: string } | null) => {
+          const pieces = Array.isArray(d?.pieces) ? d!.pieces.filter(p => typeof p === 'string' && p.trim()) : [];
+          if (!pieces.length) return '';
+          const format = typeof d?.format === 'string' && d.format.trim() ? `\n\n${d.format.trim()}` : '';
+          return `${pieces.map(p => `- ${p}`).join('\n')}${format}`;
+        })
+        .catch(() => { piecesLues.delete(cle); return ''; }));
+    }
+    let actif = true;
+    piecesLues.get(cle)!.then(t => { if (actif) setTexte(t); });
+    return () => { actif = false; };
+  }, [offre.id, offre.majLe, offre.statut, saisi]);
+  return saisi || texte;
+}
+
 /** Offres visibles par le public (copie du contenu du site) */
 export function useOffresPubliques(): { offres: OffreRecrutement[]; chargement: boolean; indisponible: boolean } {
   const content = useSiteContent();

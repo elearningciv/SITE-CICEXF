@@ -10,6 +10,7 @@ exports.adilineChat = require('./adiline').adilineChat;
 
 // Recrutement : dépôt des candidatures (pièces vérifiées par ADI) et téléchargement des dossiers en ZIP
 exports.recrutementCandidature = require('./recrutement').recrutementCandidature;
+exports.recrutementOffreLue = require('./recrutement').recrutementOffreLue;
 
 // E-learning : correction des quiz et examens, progression et certificats des apprenants
 exports.elearning = require('./elearning').elearning;

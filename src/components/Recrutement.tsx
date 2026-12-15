@@ -7,8 +7,7 @@ import {
   acceptAttr, chargerDocument, dateLongue, deposerCandidature, envoyerPiece, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
   lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, noteDuDossier, nouvelIdCandidature, offreOuverte, typeLabel,
   useOffresPubliques, verifierFichier,
-  type AnnexeOffre, type InfosCandidat, type NoteCandidat, type OffreRecrutement, type VerificationDossier
-} from '../lib/recrutement';
+  type AnnexeOffre, type InfosCandidat, type NoteCandidat, type OffreRecrutement, type VerificationDossier, usePiecesLues } from '../lib/recrutement';
 
 /** Onglet « Recrutement » (sous Actualités) : offres du CICEXF, documents à télécharger et candidature en ligne */
 export default function Recrutement({ setActiveTab }: { setActiveTab: (tab: string) => void }) {
@@ -140,6 +139,8 @@ const IconeFichier = ({ name, className }: { name: string; className?: string })
   ['xls', 'xlsx', 'ods'].includes(extensionOf(name)) ? <FileSpreadsheet className={className} /> : <FileText className={className} />;
 
 function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: () => void }) {
+  // Pièces saisies dans l'administration, sinon celles qu'ADI a relevées dans les documents de l'offre
+  const dossier = usePiecesLues(offre);
   const [partage, setPartage] = useState('');
   const [lecture, setLecture] = useState<AnnexeOffre | null>(null);
   const fermerLecture = useCallback(() => setLecture(null), []);
@@ -241,10 +242,10 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
               {offre.reference && <p className="text-slate-600 dark:text-slate-400">Référence : <strong className="text-slate-900 dark:text-white">{offre.reference}</strong></p>}
               {offre.dateLimite && <p className="mt-1 text-slate-600 dark:text-slate-400">Date limite : <strong className="text-slate-900 dark:text-white">{dateLongue(offre.dateLimite)}</strong></p>}
             </div>
-            {offre.dossier && (
+            {dossier && (
               <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <p className="mb-2 font-display font-extrabold text-slate-900 dark:text-white">Pièces à fournir</p>
-                <TexteOffre texte={offre.dossier} />
+                <TexteOffre texte={dossier} />
               </div>
             )}
           </aside>
@@ -323,10 +324,10 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
             </section>
           )}
 
-          {offre.dossier && (
+          {dossier && (
             <section className="mt-8">
               <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Dossier de candidature</h2>
-              <TexteOffre texte={offre.dossier} />
+              <TexteOffre texte={dossier} />
             </section>
           )}
 
@@ -540,6 +541,7 @@ function ResultatNote({ note, email }: { note: NoteCandidat | null | 'attente'; 
 }
 
 function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
+  const dossier = usePiecesLues(offre);
   const [infos, setInfos] = useState<InfosCandidat>(VIDE);
   const [fichiers, setFichiers] = useState<File[]>([]);
   const [accord, setAccord] = useState(false);
@@ -680,7 +682,7 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
     <div ref={haut}>
       <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">Votre candidature</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-        Renseignez vos coordonnées et joignez toutes les pièces demandées{offre.dossier ? ' (voir « Pièces à fournir »)' : ''}.
+        Renseignez vos coordonnées et joignez toutes les pièces demandées{dossier ? ' (voir « Pièces à fournir »)' : ''}.
         Les candidatures se déposent uniquement ici, sur la plateforme du CICEXF.
       </p>
 
