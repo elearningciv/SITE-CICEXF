@@ -75,8 +75,10 @@ export interface NoteCandidat {
   atteint: boolean | null;
   /** Critères éliminatoires que le dossier ne remplit pas */
   nonRemplis: string[];
+  /** Ce qui a coûté des points, critère par critère (points perdus sur 100) */
+  pertes: { raison: string; points: number }[];
 }
-export interface CritereNote { rubrique: string; critere: string; points: number; max: number; justification: string }
+export interface CritereNote { rubrique: string; critere: string; points: number; max: number; justification: string; manque?: string }
 export interface CritereEliminatoire { critere: string; rempli: 'oui' | 'non' | 'incertain'; justification: string }
 /** Notation complète d'un dossier par ADI (administration) */
 export interface EvaluationDossier {
@@ -401,7 +403,10 @@ export async function noteDuDossier(candId: string): Promise<NoteCandidat | null
       sur: typeof e.sur === 'number' ? e.sur : 100,
       seuil: typeof e.seuil === 'number' ? e.seuil : null,
       atteint: typeof e.atteint === 'boolean' ? e.atteint : null,
-      nonRemplis: Array.isArray(e.nonRemplis) ? e.nonRemplis.map(String) : []
+      nonRemplis: Array.isArray(e.nonRemplis) ? e.nonRemplis.map(String) : [],
+      pertes: Array.isArray(e.pertes)
+        ? e.pertes.filter((x: any) => x && x.raison && Number(x.points) > 0).map((x: any) => ({ raison: String(x.raison), points: Number(x.points) }))
+        : []
     };
   } catch (e) {
     console.error('Note du dossier :', e);

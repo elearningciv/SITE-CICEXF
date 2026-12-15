@@ -25,7 +25,7 @@ export default function Recrutement({ setActiveTab }: { setActiveTab: (tab: stri
 
   return (
     <div id="recrutement-view" className="bg-slate-50 py-10 dark:bg-slate-950 sm:py-14">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         {offre ? (
           <DetailOffre offre={offre} onRetour={() => ouvrir(null)} />
         ) : (
@@ -50,7 +50,7 @@ export default function Recrutement({ setActiveTab }: { setActiveTab: (tab: stri
                   {[0, 1].map(i => <div key={i} className="h-44 animate-pulse rounded-2xl bg-white ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800" />)}
                 </div>
               ) : offres.length ? (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {offres.map(o => <CarteOffre key={o.id} offre={o} onOuvrir={() => ouvrir(o.id)} />)}
                 </div>
               ) : (
@@ -144,15 +144,28 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
   const [lecture, setLecture] = useState<AnnexeOffre | null>(null);
   const fermerLecture = useCallback(() => setLecture(null), []);
   const ouverte = offreOuverte(offre);
-  // Les TDR : le premier document PDF de l'offre
-  const tdr = offre.annexes.find(a => estPdf(a.name)) || null;
+  // Page « Postuler » : bouton « Postuler », ou adresse « …#postuler » (lien donné par ADI)
+  const [postuler, setPostuler] = useState(() => window.location.hash === '#postuler');
+  const empile = useRef(false);
 
-  // Lien « …#postuler » (donné par ADI) : la page s'ouvre directement sur le formulaire
   useEffect(() => {
-    if (window.location.hash !== '#postuler') return;
-    const t = setTimeout(() => document.getElementById('postuler')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 700);
-    return () => clearTimeout(t);
-  }, [offre.id]);
+    const suivre = () => setPostuler(window.location.hash === '#postuler');
+    window.addEventListener('popstate', suivre);
+    return () => window.removeEventListener('popstate', suivre);
+  }, []);
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [postuler]);
+
+  const adresse = () => `${window.location.pathname}${window.location.search}`;
+  const allerPostuler = () => {
+    window.history.pushState(window.history.state, '', `${adresse()}#postuler`);
+    empile.current = true;
+    setPostuler(true);
+  };
+  const retourOffre = () => {
+    if (empile.current) { empile.current = false; window.history.back(); return; }
+    window.history.replaceState(window.history.state, '', adresse());
+    setPostuler(false);
+  };
 
   const consulter = (a: AnnexeOffre) => {
     // Sans lecteur PDF intégré (téléphones), le document s'ouvre dans un nouvel onglet ou l'application PDF
@@ -181,143 +194,171 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
     { icon: CalendarClock, label: 'Date limite de candidature', value: offre.dateLimite ? dateLongue(offre.dateLimite) : '' }
   ].filter(i => i.value);
 
+  const carte = 'rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800';
+  const listeInfos = (deuxColonnes: boolean) => infos.length > 0 && (
+    <dl className={`grid gap-3 ${deuxColonnes ? 'sm:grid-cols-2' : ''}`}>
+      {infos.map(({ icon: Icon, label, value }) => (
+        <div key={label} className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-emerald" />
+          <div className="min-w-0">
+            <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</dt>
+            <dd className="text-sm font-bold text-slate-900 dark:text-white">{value}</dd>
+          </div>
+        </div>
+      ))}
+    </dl>
+  );
+  const boutonPostuler = (grand: boolean) => ouverte && (
+    <button
+      onClick={allerPostuler}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl bg-brand-emerald font-black uppercase tracking-wide text-white shadow-sm hover:bg-brand-emerald-dark cursor-pointer ${grand ? 'w-full px-6 py-3.5 text-base' : 'px-5 py-2.5 text-sm'}`}
+    >
+      <Send className="h-4 w-4" /> Postuler
+    </button>
+  );
+  const boutonPartager = (
+    <button
+      onClick={partager}
+      className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer"
+    >
+      <Share2 className="h-4 w-4" /> Partager l'offre
+    </button>
+  );
+  const messagePartage = partage && <p className="mt-2 break-all text-xs font-semibold text-emerald-700 dark:text-emerald-300">{partage}</p>;
+
+  // Page pour postuler : la présentation de l'offre est fermée
+  if (postuler && ouverte) {
+    return (
+      <div>
+        <button onClick={retourOffre} className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-blue hover:text-brand-emerald dark:text-sky-300 cursor-pointer">
+          <ArrowLeft className="h-4 w-4" /> Retour à l'offre
+        </button>
+        <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+          <aside className={`${carte} p-6 lg:sticky lg:top-28 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto`}>
+            <p className="text-xs font-black uppercase tracking-wide text-brand-emerald dark:text-orange-300">Postuler à l'offre</p>
+            <h1 className="mt-2 font-display text-xl font-extrabold leading-snug text-slate-900 dark:text-white">{offre.titre}</h1>
+            <div className="mt-4 text-sm">
+              {offre.reference && <p className="text-slate-600 dark:text-slate-400">Référence : <strong className="text-slate-900 dark:text-white">{offre.reference}</strong></p>}
+              {offre.dateLimite && <p className="mt-1 text-slate-600 dark:text-slate-400">Date limite : <strong className="text-slate-900 dark:text-white">{dateLongue(offre.dateLimite)}</strong></p>}
+            </div>
+            {offre.dossier && (
+              <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <p className="mb-2 font-display font-extrabold text-slate-900 dark:text-white">Pièces à fournir</p>
+                <TexteOffre texte={offre.dossier} />
+              </div>
+            )}
+          </aside>
+          <div className={`${carte} min-w-0 p-6 sm:p-8 lg:p-10`}>
+            <FormulaireCandidature offre={offre} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Présentation de l'offre
   return (
     <div>
       <button onClick={onRetour} className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-blue hover:text-brand-emerald dark:text-sky-300 cursor-pointer">
         <ArrowLeft className="h-4 w-4" /> Toutes les offres
       </button>
 
-      <div className="mt-5 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <BadgeStatut offre={offre} />
-            <h1 className="mt-3 font-display text-2xl font-extrabold leading-tight text-slate-900 dark:text-white sm:text-3xl">{offre.titre}</h1>
-          </div>
-          <button
-            onClick={partager}
-            className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <Share2 className="h-4 w-4" /> Partager l'offre
-          </button>
-        </div>
-        {partage && <p className="mt-2 break-all text-right text-xs font-semibold text-emerald-700 dark:text-emerald-300">{partage}</p>}
+      <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className={`${carte} min-w-0 p-6 sm:p-8 lg:p-10`}>
+          <BadgeStatut offre={offre} />
+          <h1 className="mt-3 font-display text-2xl font-extrabold leading-tight text-slate-900 dark:text-white sm:text-3xl">{offre.titre}</h1>
 
-        {infos.length > 0 && (
-          <dl className="mt-6 grid gap-3 sm:grid-cols-2">
-            {infos.map(({ icon: Icon, label, value }) => (
-              <div key={label} className="flex items-start gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                <Icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-emerald" />
-                <div className="min-w-0">
-                  <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</dt>
-                  <dd className="text-sm font-bold text-slate-900 dark:text-white">{value}</dd>
-                </div>
-              </div>
-            ))}
-          </dl>
-        )}
-
-        {tdr && (
-          <div className="mt-6 flex flex-wrap items-center gap-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900 dark:bg-sky-950/20 sm:p-5">
-            {/* The buttons go to the next line when the title has less than 15rem */}
-            <div className="flex min-w-[15rem] flex-1 items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
-                <FileText className="h-6 w-6" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-black uppercase tracking-wide text-brand-blue dark:text-sky-300">Termes de référence (TDR)</p>
-                <p className="truncate text-sm font-semibold text-slate-900 dark:text-white" title={tdr.name}>{tdr.name}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">PDF · {formatTaille(tdr.size)}</p>
-              </div>
+          {/* Écrans étroits : les informations et les boutons sous le titre (sur grand écran, ils sont dans la colonne de droite) */}
+          <div className="mt-6 lg:hidden">
+            {listeInfos(true)}
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              {boutonPostuler(false)}
+              {boutonPartager}
             </div>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <button
-                onClick={() => consulter(tdr)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-2.5 text-sm font-black uppercase tracking-wide text-white hover:bg-brand-emerald-dark cursor-pointer"
-              >
-                <Eye className="h-4 w-4" /> Consulter les TDR
-              </button>
-              <a
-                href={tdr.url}
-                rel="noopener"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-black uppercase tracking-wide text-brand-blue ring-1 ring-brand-blue/30 hover:bg-sky-50 dark:bg-slate-900 dark:text-sky-300 dark:ring-sky-800"
-              >
-                <Download className="h-4 w-4" /> Télécharger les TDR
-              </a>
-            </div>
+            {messagePartage}
           </div>
-        )}
 
-        {offre.description && (
-          <section className="mt-8">
-            <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Description du poste</h2>
-            <TexteOffre texte={offre.description} />
-          </section>
-        )}
+          {offre.description && (
+            <section className="mt-8">
+              <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Description du poste</h2>
+              <TexteOffre texte={offre.description} />
+            </section>
+          )}
 
-        {offre.annexes.length > 0 && (
-          <section className="mt-8">
-            <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Documents à télécharger</h2>
-            <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
-              {offre.annexes.map(a => (
-                <li key={a.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
-                      <IconeFichier name={a.name} className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white" title={a.name}>{a.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">{a.type} · {formatTaille(a.size)}</p>
+          {offre.annexes.length > 0 && (
+            <section className="mt-8">
+              <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Documents à télécharger</h2>
+              <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
+                {offre.annexes.map(a => (
+                  <li key={a.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                        <IconeFichier name={a.name} className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white" title={a.name}>{a.name}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{a.type} · {formatTaille(a.size)}</p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
-                    {estPdf(a.name) && (
-                      <button
-                        onClick={() => consulter(a)}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-brand-blue ring-1 ring-brand-blue/30 hover:bg-sky-50 dark:text-sky-300 dark:ring-sky-800 dark:hover:bg-slate-800 cursor-pointer"
+                    <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+                      {estPdf(a.name) && (
+                        <button
+                          onClick={() => consulter(a)}
+                          className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-brand-blue ring-1 ring-brand-blue/30 hover:bg-sky-50 dark:text-sky-300 dark:ring-sky-800 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Eye className="h-4 w-4" /> Consulter
+                        </button>
+                      )}
+                      <a
+                        href={a.url}
+                        rel="noopener"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark"
                       >
-                        <Eye className="h-4 w-4" /> Consulter
-                      </button>
-                    )}
-                    <a
-                      href={a.url}
-                      rel="noopener"
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark"
-                    >
-                      <Download className="h-4 w-4" /> Télécharger
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+                        <Download className="h-4 w-4" /> Télécharger
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-        {offre.dossier && (
-          <section className="mt-8">
-            <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Dossier de candidature</h2>
-            <TexteOffre texte={offre.dossier} />
-          </section>
-        )}
+          {offre.dossier && (
+            <section className="mt-8">
+              <h2 className="mb-3 font-display text-lg font-extrabold text-slate-900 dark:text-white">Dossier de candidature</h2>
+              <TexteOffre texte={offre.dossier} />
+            </section>
+          )}
+
+          <div className="mt-10 border-t border-slate-200 pt-6 dark:border-slate-800">
+            {ouverte ? (
+              <div className="mx-auto max-w-md text-center">
+                {boutonPostuler(true)}
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Les candidatures se déposent uniquement sur la plateforme du CICEXF.</p>
+              </div>
+            ) : (
+              <div className="text-center">
+                <CalendarClock className="mx-auto h-9 w-9 text-slate-400" />
+                <p className="mt-3 font-bold text-slate-900 dark:text-white">Les candidatures pour cette offre sont closes.</p>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Consultez nos autres offres ou revenez bientôt.</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Grand écran : colonne de droite qui reste visible */}
+        <aside className={`${carte} hidden space-y-4 p-6 lg:sticky lg:top-28 lg:block`}>
+          {listeInfos(false)}
+          {boutonPostuler(true)}
+          <div className="flex flex-col">{boutonPartager}{messagePartage}</div>
+        </aside>
       </div>
 
       {lecture && <LecteurDocument annexe={lecture} onFermer={fermerLecture} />}
-
-      <div id="postuler" className="mt-6 scroll-mt-28 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
-        {ouverte ? (
-          <FormulaireCandidature offre={offre} />
-        ) : (
-          <div className="text-center">
-            <CalendarClock className="mx-auto h-9 w-9 text-slate-400" />
-            <p className="mt-3 font-bold text-slate-900 dark:text-white">Les candidatures pour cette offre sont closes.</p>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Consultez nos autres offres ou revenez bientôt.</p>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
 
-/** Affiche un document PDF de l'offre par-dessus la page, sans quitter le site */
 function LecteurDocument({ annexe, onFermer }: { annexe: AnnexeOffre; onFermer: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [erreur, setErreur] = useState(false);
@@ -434,7 +475,7 @@ const nombre = (n: number) => String(n).replace('.', ',');
 
 /** Après l'envoi : message d'attente, puis la note du dossier */
 function ResultatNote({ note, email }: { note: NoteCandidat | null | 'attente'; email: string }) {
-  const cadre = 'mx-auto mt-5 max-w-xl rounded-2xl p-5 text-left text-sm leading-relaxed ring-1';
+  const cadre = 'mx-auto mt-5 max-w-2xl rounded-2xl p-5 text-left text-sm leading-relaxed ring-1 sm:p-6';
   if (note === 'attente') {
     return (
       <div className={`${cadre} bg-brand-blue/5 text-slate-700 ring-brand-blue/15 dark:bg-sky-400/10 dark:text-slate-200 dark:ring-sky-400/20`} role="status" aria-live="polite">
@@ -449,7 +490,7 @@ function ResultatNote({ note, email }: { note: NoteCandidat | null | 'attente'; 
   }
   if (!note) {
     return (
-      <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+      <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
         Le cabinet étudiera votre dossier et vous contactera à l'adresse {email} ou par téléphone si votre profil est retenu.
       </p>
     );
@@ -466,6 +507,19 @@ function ResultatNote({ note, email }: { note: NoteCandidat | null | 'attente'; 
           <ul className="mt-1 list-disc pl-5">{note.nonRemplis.map((c, i) => <li key={i}>{c}</li>)}</ul>
         </div>
       )}
+      {note.pertes.length > 0 && (
+        <div className="mt-3">
+          <p className="font-bold">Ce qui vous a fait perdre des points :</p>
+          <ul className="mt-1 space-y-0.5">
+            {note.pertes.map((x, i) => (
+              <li key={i} className="flex gap-2">
+                <span aria-hidden="true">–</span>
+                <span>{x.raison} <span className="whitespace-nowrap font-semibold">(−{nombre(x.points)} point{x.points > 1 ? 's' : ''})</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {note.seuil !== null ? (
         <p className="mt-2">
           Le minimum demandé pour cette offre est de <strong>{nombre(note.seuil)}/{note.sur}</strong>.{' '}
@@ -479,7 +533,7 @@ function ResultatNote({ note, email }: { note: NoteCandidat | null | 'attente'; 
         <p className="mt-2">Le cabinet contactera les candidats retenus pour la suite de la sélection.</p>
       )}
       <p className="mt-3 text-xs opacity-80">
-        Cette note est établie à partir des informations de votre dossier. Le cabinet vérifiera vos pièces (diplômes, attestations, références) avant toute décision.
+        Cette note est établie à partir d'une évaluation entre les termes de référence et les informations que vous avez fournies.
       </p>
     </div>
   );
@@ -601,7 +655,7 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
       <div ref={haut} className="text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
         <h2 className="mt-3 font-display text-xl font-extrabold text-slate-900 dark:text-white">Votre candidature a bien été envoyée</h2>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+        <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           Merci, {infos.prenoms.trim() || infos.nom.trim()}. Votre dossier pour le poste « {offre.titre} » ({fichiers.length} document{fichiers.length > 1 ? 's' : ''}) est enregistré.
         </p>
         <ResultatNote note={note} email={infos.email.trim()} />
@@ -624,9 +678,9 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
 
   return (
     <div ref={haut}>
-      <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">Postuler à cette offre</h2>
+      <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">Votre candidature</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-        Renseignez vos coordonnées et joignez toutes les pièces demandées{offre.dossier ? ' (voir « Dossier de candidature » plus haut)' : ''}.
+        Renseignez vos coordonnées et joignez toutes les pièces demandées{offre.dossier ? ' (voir « Pièces à fournir »)' : ''}.
         Les candidatures se déposent uniquement ici, sur la plateforme du CICEXF.
       </p>
 
