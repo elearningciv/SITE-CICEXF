@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle, ArrowLeft, Briefcase, CalendarClock, Check, Copy, Download, Eye, FileSpreadsheet, FileText, FolderArchive, FolderOpen,
-  Inbox, Loader2, Lock, Mail, Pencil, Phone, Plus, RefreshCw, ShieldCheck, Trash2, Unlock, UploadCloud, Users, X
+  Inbox, Loader2, Lock, Mail, Pencil, Phone, Plus, RefreshCw, ShieldCheck, Star, Trash2, Unlock, UploadCloud, Users, X
 } from 'lucide-react';
 import {
   acceptAttr, changerStatutCandidature, chargerCandidatures, CONTRATS, dateLongue, ecouterOffres, enregistrerOffre,
   EXT_ANNEXES, extensionOf, finDateLimite, formatTaille, lienFichier, lienOffre, MAX_ANNEXE, nouvelIdOffre,
-  offreOuverte, STATUT_LABEL, STATUTS_CANDIDATURE, supprimerCandidature, supprimerFichier, supprimerOffre,
+  noterCandidature, offreOuverte, STATUT_LABEL, STATUTS_CANDIDATURE, supprimerCandidature, supprimerFichier, supprimerOffre,
   telechargerDossiersZip, televerserAnnexe, verifierFichier,
-  type AnnexeOffre, type Candidature, type OffreRecrutement, type StatutCandidature, type StatutOffre
+  type AnnexeOffre, type Candidature, type EvaluationDossier, type OffreRecrutement, type StatutCandidature, type StatutOffre
 } from '../lib/recrutement';
 
 /** Onglet d'administration « Recrutement » : offres (avec annexes) et candidatures reçues */
@@ -55,7 +55,7 @@ export default function AdminRecrutement() {
 
   const nouvelleOffre = () => setEdition({
     nouvelle: true,
-    offre: { id: '', titre: '', reference: '', lieu: 'Abidjan, Côte d\'Ivoire', contrat: '', dateLimite: '', description: '', dossier: '', statut: 'ouverte', annexes: [], publieLe: '', majLe: '' }
+    offre: { id: '', titre: '', reference: '', lieu: 'Abidjan, Côte d\'Ivoire', contrat: '', dateLimite: '', description: '', dossier: '', noteMinimale: null, statut: 'ouverte', annexes: [], publieLe: '', majLe: '' }
   });
 
   if (edition) {
@@ -367,6 +367,15 @@ function EditeurOffre({ initiale, nouvelle, onFermer, onCopier }: {
           <textarea id="off-dossier" className={`${champ} min-h-[100px]`} value={offre.dossier} onChange={e => set('dossier', e.target.value)} maxLength={5000}
             placeholder={"- CV actualisé\n- Lettre de motivation\n- Formulaire de candidature (annexe) dûment rempli"} />
         </div>
+        <div>
+          <label className={label} htmlFor="off-note">Note minimale pour être contacté (sur 100)</label>
+          <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            Après chaque envoi, ADI note le dossier avec la grille de notation des TDR et donne sa note au candidat. Laissez vide pour reprendre le minimum écrit dans les TDR.
+          </p>
+          <input id="off-note" type="number" min={1} max={100} step={1} inputMode="numeric" className={`${champ} max-w-[140px]`}
+            value={offre.noteMinimale ?? ''} placeholder="Ex. : 70"
+            onChange={e => { const n = Math.round(Number(e.target.value)); set('noteMinimale', e.target.value === '' || !(n > 0) ? null : Math.min(100, n)); }} />
+        </div>
       </div>
 
       <div>
@@ -473,12 +482,75 @@ function BadgeVerification({ c }: { c: Candidature }) {
   );
 }
 
+const nombre = (n: number) => String(n).replace('.', ',');
+const texteMinimum = (e: EvaluationDossier) =>
+  e.seuil === null ? 'minimum non indiqué' : e.atteint ? `minimum de ${nombre(e.seuil)} atteint` : `minimum de ${nombre(e.seuil)} non atteint`;
+
+/** Note du dossier par ADI, avec la grille de l'offre */
+function BadgeNote({ c }: { c: Candidature }) {
+  const e = c.evaluation;
+  if (!e) {
+    return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-400">Pas encore notée</span>;
+  }
+  const style = e.atteint === true
+    ? 'bg-emerald-600 text-white'
+    : e.atteint === false ? 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300' : 'bg-brand-blue/10 text-brand-blue dark:bg-sky-400/15 dark:text-sky-300';
+  return (
+    <span title={texteMinimum(e)} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-black ${style}`}>
+      <Star className="h-3 w-3" /> {nombre(e.note)}/{e.sur}{e.seuil !== null ? (e.atteint ? ' · minimum atteint' : ' · minimum non atteint') : ''}
+    </span>
+  );
+}
+
+/** Détail de la note : critères éliminatoires, grille, synthèse */
+function DetailNote({ e }: { e: EvaluationDossier }) {
+  const parRubrique = new Map<string, EvaluationDossier['criteres']>();
+  for (const x of e.criteres) parRubrique.set(x.rubrique || 'Critères', [...(parRubrique.get(x.rubrique || 'Critères') || []), x]);
+  return (
+    <div className="mt-1.5 space-y-2 pl-1 text-slate-700 dark:text-slate-300">
+      <p>
+        <strong>{nombre(e.note)}/{e.sur}</strong> ({texteMinimum(e)}) ·{' '}
+        {e.grille === 'offre' ? 'grille de notation des TDR' : 'pas de grille dans les TDR : grille établie par ADI à partir du profil recherché'}
+      </p>
+      {e.eliminatoires.length > 0 && (
+        <div>
+          <p className="font-bold">Critères éliminatoires</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {e.eliminatoires.map((x, i) => (
+              <li key={i}>
+                <span className={`font-bold ${x.rempli === 'oui' ? 'text-emerald-700 dark:text-emerald-300' : x.rempli === 'non' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                  {x.rempli === 'oui' ? '✓ rempli' : x.rempli === 'non' ? '✗ non rempli' : '? à vérifier'}
+                </span>{' '}
+                {x.critere}{x.justification ? ` – ${x.justification}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {Array.from(parRubrique.entries()).map(([rubrique, lignes]) => (
+        <div key={rubrique}>
+          <p className="font-bold">{rubrique} : {nombre(lignes.reduce((t, x) => t + x.points, 0))}/{nombre(lignes.reduce((t, x) => t + x.max, 0))}</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {lignes.map((x, i) => (
+              <li key={i}><span className="font-semibold">{nombre(x.points)}/{nombre(x.max)}</span> · {x.critere}{x.justification ? ` – ${x.justification}` : ''}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {e.synthese && <p><span className="font-bold">Synthèse d'ADI : </span>{e.synthese}</p>}
+      <p className="text-[11px] text-slate-500">Note établie par ADI à partir du dossier : à confirmer par le comité de sélection.</p>
+    </div>
+  );
+}
+
 interface DossierOffre {
   id: string;
   titre: string;
   reference: string;
   total: number;
   nouvelles: number;
+  /** Candidats dont la note atteint le minimum */
+  retenus: number;
   derniere: Date | null;
   supprimee: boolean;
 }
@@ -498,14 +570,17 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
   const [occupe, setOccupe] = useState('');
   const [zip, setZip] = useState('');
   const [erreurAction, setErreurAction] = useState('');
+  const [tri, setTri] = useState<'date' | 'note'>('note');
+  const [notation, setNotation] = useState('');
 
   // Un dossier par offre : les offres publiées, et celles supprimées depuis qui ont reçu des candidatures
   const dossiers = useMemo(() => {
-    const m = new Map<string, DossierOffre>(offres.map(o => [o.id, { id: o.id, titre: o.titre, reference: o.reference, total: 0, nouvelles: 0, derniere: null, supprimee: false }]));
+    const m = new Map<string, DossierOffre>(offres.map(o => [o.id, { id: o.id, titre: o.titre, reference: o.reference, total: 0, nouvelles: 0, retenus: 0, derniere: null, supprimee: false }]));
     for (const c of candidatures || []) {
       let d = m.get(c.offreId);
-      if (!d) { d = { id: c.offreId, titre: c.offreTitre, reference: '', total: 0, nouvelles: 0, derniere: null, supprimee: true }; m.set(c.offreId, d); }
+      if (!d) { d = { id: c.offreId, titre: c.offreTitre, reference: '', total: 0, nouvelles: 0, retenus: 0, derniere: null, supprimee: true }; m.set(c.offreId, d); }
       d.total++;
+      if (c.evaluation?.atteint) d.retenus++;
       if (c.statut === 'Nouvelle') d.nouvelles++;
       if (c.createdAt && (!d.derniere || c.createdAt > d.derniere)) d.derniere = c.createdAt;
     }
@@ -519,8 +594,22 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
     return (candidatures || []).filter(c =>
       (!filtreOffre || c.offreId === filtreOffre)
       && (!filtreStatut || c.statut === filtreStatut)
-      && (!q || `${c.nom} ${c.prenoms} ${c.email} ${c.telephone} ${c.ville}`.toLowerCase().includes(q)));
-  }, [candidatures, filtreOffre, filtreStatut, recherche]);
+      && (!q || `${c.nom} ${c.prenoms} ${c.email} ${c.telephone} ${c.ville}`.toLowerCase().includes(q)))
+      .sort((a, b) => (tri === 'note' ? (b.evaluation?.note ?? -1) - (a.evaluation?.note ?? -1) : 0)
+        || (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
+  }, [candidatures, filtreOffre, filtreStatut, recherche, tri]);
+
+  const noter = async (c: Candidature) => {
+    setNotation(c.id); setErreurAction('');
+    try {
+      const evaluation = await noterCandidature(c.id);
+      setCandidatures(v => (v || []).map(x => (x.id === c.id ? { ...x, evaluation } : x)));
+      onInfo(`Dossier de ${c.prenoms} ${c.nom} noté : ${nombre(evaluation.note)}/${evaluation.sur}.`);
+    } catch (e) {
+      console.error('Notation :', e);
+      setErreurAction(e instanceof Error ? e.message : "ADI n'a pas pu noter ce dossier. Réessayez.");
+    } finally { setNotation(''); }
+  };
 
   const changerStatut = async (c: Candidature, statut: StatutCandidature) => {
     setOccupe(c.id); setErreurAction('');
@@ -569,9 +658,10 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
 
   const exporter = () => {
     const lignes = [
-      ['Date', 'Offre', 'Nom', 'Prénoms', 'E-mail', 'Téléphone', 'Ville / pays', 'Statut', 'Pièces vérifiées par ADI', 'Documents', 'Message'],
+      ['Date', 'Offre', 'Nom', 'Prénoms', 'E-mail', 'Téléphone', 'Ville / pays', 'Statut', 'Note ADI (sur 100)', 'Minimum', 'Pièces vérifiées par ADI', 'Documents', 'Message'],
       ...liste.map(c => [
         c.createdAt ? c.createdAt.toLocaleString('fr-FR') : '', c.offreTitre, c.nom, c.prenoms, c.email, c.telephone, c.ville, c.statut,
+        c.evaluation ? nombre(c.evaluation.note) : '', c.evaluation ? texteMinimum(c.evaluation) : '',
         !c.verification ? '' : c.verification.statut === 'complet' ? 'Complet' : 'À contrôler',
         c.fichiers.map(f => f.name).join(' ; '), c.message
       ])
@@ -636,6 +726,7 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
                     {d.total ? `${d.total} candidature${d.total > 1 ? 's' : ''}` : 'Aucune candidature'}
                     {d.nouvelles > 0 && <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-black text-white">{d.nouvelles} nouvelle{d.nouvelles > 1 ? 's' : ''}</span>}
+                    {d.retenus > 0 && <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-black text-white">{d.retenus} au-dessus du minimum</span>}
                     {d.derniere && <span className="font-normal text-slate-500">dernière le {d.derniere.toLocaleDateString('fr-FR')}</span>}
                   </p>
                 </div>
@@ -676,6 +767,10 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
           <option value="">Tous les statuts</option>
           {STATUTS_CANDIDATURE.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
+        <select value={tri} onChange={e => setTri(e.target.value as 'date' | 'note')} className={select} aria-label="Ordre des candidatures">
+          <option value="note">Meilleure note d'abord</option>
+          <option value="date">Plus récentes d'abord</option>
+        </select>
         <input value={recherche} onChange={e => setRecherche(e.target.value)} placeholder="Rechercher un nom, un e-mail…" className={`${select} min-w-[200px] flex-1`} />
         <button onClick={exporter} disabled={!liste.length} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer">
           <Download className="h-4 w-4" /> Exporter la liste (Excel)
@@ -696,6 +791,7 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${STYLE_STATUT[c.statut]}`}>{c.statut}</span>
+                <BadgeNote c={c} />
                 <BadgeVerification c={c} />
                 <span className="text-xs text-slate-500">{c.createdAt ? c.createdAt.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
               </div>
@@ -729,6 +825,22 @@ function ListeCandidatures({ candidatures, setCandidatures, erreur, offres, filt
               </li>
             ))}
           </ul>
+
+          {c.evaluation ? (
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer font-bold text-slate-600 dark:text-slate-400">Note d'ADI : détail par critère</summary>
+              <DetailNote e={c.evaluation} />
+              <button onClick={() => noter(c)} disabled={notation === c.id} className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-brand-blue ring-1 ring-brand-blue/30 hover:bg-brand-blue/5 disabled:opacity-50 dark:text-sky-300 cursor-pointer">
+                {notation === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} {notation === c.id ? 'ADI note le dossier…' : 'Faire noter de nouveau'}
+              </button>
+            </details>
+          ) : (
+            <div>
+              <button onClick={() => noter(c)} disabled={notation === c.id} className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-brand-blue ring-1 ring-brand-blue/30 hover:bg-brand-blue/5 disabled:opacity-50 dark:text-sky-300 cursor-pointer">
+                {notation === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Star className="h-3.5 w-3.5" />} {notation === c.id ? 'ADI note le dossier…' : 'Faire noter par ADI'}
+              </button>
+            </div>
+          )}
 
           {c.verification && c.verification.pieces.length > 0 && (
             <details className="mt-2 text-xs">

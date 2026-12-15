@@ -42,6 +42,8 @@ export interface OffreRecrutement {
   description: string;
   /** Pièces attendues des candidats */
   dossier: string;
+  /** Note minimale (sur 100) pour être contacté ; null : celle des TDR */
+  noteMinimale: number | null;
   statut: StatutOffre;
   annexes: AnnexeOffre[];
   publieLe: string;
@@ -62,6 +64,32 @@ export interface PieceVerifiee {
   statut: StatutPiece;
   document: string;
   remarque: string;
+}
+
+/** Note donnée au candidat juste après son dépôt */
+export interface NoteCandidat {
+  note: number;
+  sur: number;
+  /** Minimum pour être contacté ; null s'il n'est indiqué nulle part */
+  seuil: number | null;
+  atteint: boolean | null;
+  /** Critères éliminatoires que le dossier ne remplit pas */
+  nonRemplis: string[];
+}
+export interface CritereNote { rubrique: string; critere: string; points: number; max: number; justification: string }
+export interface CritereEliminatoire { critere: string; rempli: 'oui' | 'non' | 'incertain'; justification: string }
+/** Notation complète d'un dossier par ADI (administration) */
+export interface EvaluationDossier {
+  note: number;
+  sur: number;
+  seuil: number | null;
+  atteint: boolean | null;
+  elimine: boolean;
+  /** « offre » : grille des TDR ; « criteres » : grille établie à partir du profil recherché */
+  grille: 'offre' | 'criteres';
+  criteres: CritereNote[];
+  eliminatoires: CritereEliminatoire[];
+  synthese: string;
 }
 
 /** Contrôle des pièces par ADI : complet, incomplet, ou non vérifié (panne de l'IA au moment du dépôt) */
@@ -89,6 +117,8 @@ export interface Candidature {
   createdAt: Date | null;
   /** Absente pour les candidatures déposées avant la vérification des pièces */
   verification: VerificationDossier | null;
+  /** Note d'ADI ; absente si le dossier n'a pas encore été noté */
+  evaluation: EvaluationDossier | null;
 }
 
 export const STATUT_LABEL: Record<StatutOffre, string> = { brouillon: 'Brouillon (non visible)', ouverte: 'Ouverte', cloturee: 'Clôturée' };
@@ -240,6 +270,7 @@ export function lireOffre(id: string, d: any): OffreRecrutement {
     dateLimite: str(d?.dateLimite),
     description: str(d?.description),
     dossier: str(d?.dossier),
+    noteMinimale: typeof d?.noteMinimale === 'number' && d.noteMinimale > 0 ? d.noteMinimale : null,
     statut: d?.statut === 'ouverte' || d?.statut === 'cloturee' ? d.statut : 'brouillon',
     annexes: Array.isArray(d?.annexes) ? d.annexes.filter((a: any) => a && typeof a.url === 'string') : [],
     publieLe: iso(d?.publieLe),
@@ -353,6 +384,31 @@ export async function deposerCandidature(
   return data as ResultatDepot;
 }
 
+/** Note du dossier, juste après le dépôt ; null si ADI n'a pas pu le noter */
+export async function noteDuDossier(candId: string): Promise<NoteCandidat | null> {
+  try {
+    const res = await fetch(RECRUTEMENT_FN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'evaluer', candId }),
+      signal: AbortSignal.timeout(5 * 60 * 1000)
+    });
+    const data = await res.json().catch(() => ({}));
+    const e = data?.evaluation;
+    if (!res.ok || !e || typeof e.note !== 'number') return null;
+    return {
+      note: e.note,
+      sur: typeof e.sur === 'number' ? e.sur : 100,
+      seuil: typeof e.seuil === 'number' ? e.seuil : null,
+      atteint: typeof e.atteint === 'boolean' ? e.atteint : null,
+      nonRemplis: Array.isArray(e.nonRemplis) ? e.nonRemplis.map(String) : []
+    };
+  } catch (e) {
+    console.error('Note du dossier :', e);
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Administration
 
@@ -382,6 +438,7 @@ export async function enregistrerOffre(o: OffreRecrutement): Promise<void> {
     dateLimite: fin ? o.dateLimite : '',
     description: o.description.trim(),
     dossier: o.dossier.trim(),
+    noteMinimale: o.noteMinimale && o.noteMinimale > 0 && o.noteMinimale <= 100 ? o.noteMinimale : null,
     statut: o.statut,
     annexes: o.annexes,
     publieLe: o.publieLe || now,
@@ -431,9 +488,42 @@ export async function chargerCandidatures(): Promise<Candidature[]> {
       createdAt: x.createdAt && typeof x.createdAt.toDate === 'function' ? x.createdAt.toDate() : null,
       verification: x.verification && typeof x.verification === 'object'
         ? { statut: x.verification.statut, pieces: Array.isArray(x.verification.pieces) ? x.verification.pieces : [], illisibles: Array.isArray(x.verification.illisibles) ? x.verification.illisibles : [] }
-        : null
+        : null,
+      evaluation: lireEvaluation(x.evaluation)
     };
   });
+}
+
+export function lireEvaluation(e: any): EvaluationDossier | null {
+  if (!e || typeof e !== 'object' || typeof e.note !== 'number') return null;
+  return {
+    note: e.note,
+    sur: typeof e.sur === 'number' ? e.sur : 100,
+    seuil: typeof e.seuil === 'number' ? e.seuil : null,
+    atteint: typeof e.atteint === 'boolean' ? e.atteint : null,
+    elimine: e.elimine === true,
+    grille: e.grille === 'offre' ? 'offre' : 'criteres',
+    criteres: Array.isArray(e.criteres) ? e.criteres : [],
+    eliminatoires: Array.isArray(e.eliminatoires) ? e.eliminatoires : [],
+    synthese: typeof e.synthese === 'string' ? e.synthese : ''
+  };
+}
+
+/** Administration : fait noter (ou noter de nouveau) un dossier par ADI */
+export async function noterCandidature(candId: string): Promise<EvaluationDossier> {
+  const { auth } = await import('../firebaseAuth');
+  const jeton = await auth.currentUser?.getIdToken();
+  if (!jeton) throw new Error('Connexion administrateur requise. Reconnectez-vous, puis réessayez.');
+  const res = await fetch(RECRUTEMENT_FN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+    body: JSON.stringify({ action: 'evaluerAdmin', candId }),
+    signal: AbortSignal.timeout(5 * 60 * 1000)
+  });
+  const data = await res.json().catch(() => ({}));
+  const evaluation = lireEvaluation(data.evaluation);
+  if (!res.ok || !evaluation) throw new Error(data.error || "ADI n'a pas pu noter ce dossier. Réessayez dans un instant.");
+  return evaluation;
 }
 
 export async function changerStatutCandidature(id: string, statut: StatutCandidature): Promise<void> {

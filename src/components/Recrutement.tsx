@@ -5,9 +5,9 @@ import {
 } from 'lucide-react';
 import {
   acceptAttr, chargerDocument, dateLongue, deposerCandidature, envoyerPiece, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
-  lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, nouvelIdCandidature, offreOuverte, typeLabel,
+  lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, noteDuDossier, nouvelIdCandidature, offreOuverte, typeLabel,
   useOffresPubliques, verifierFichier,
-  type AnnexeOffre, type InfosCandidat, type OffreRecrutement, type VerificationDossier
+  type AnnexeOffre, type InfosCandidat, type NoteCandidat, type OffreRecrutement, type VerificationDossier
 } from '../lib/recrutement';
 
 /** Onglet « Recrutement » (sous Actualités) : offres du CICEXF, documents à télécharger et candidature en ligne */
@@ -430,6 +430,61 @@ function ControlePieces({ verification, aRevoir }: { verification: VerificationD
   );
 }
 
+const nombre = (n: number) => String(n).replace('.', ',');
+
+/** Après l'envoi : message d'attente, puis la note du dossier */
+function ResultatNote({ note, email }: { note: NoteCandidat | null | 'attente'; email: string }) {
+  const cadre = 'mx-auto mt-5 max-w-xl rounded-2xl p-5 text-left text-sm leading-relaxed ring-1';
+  if (note === 'attente') {
+    return (
+      <div className={`${cadre} bg-brand-blue/5 text-slate-700 ring-brand-blue/15 dark:bg-sky-400/10 dark:text-slate-200 dark:ring-sky-400/20`} role="status" aria-live="polite">
+        <p className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-brand-blue dark:text-sky-300" /> Veuillez patienter : votre candidature est en cours de validation.
+        </p>
+        <p className="mt-2">
+          ADI lit votre dossier et l'évalue selon les critères demandés par le CICEXF. Cela prend en général moins d'une minute : ne fermez pas cette page.
+        </p>
+      </div>
+    );
+  }
+  if (!note) {
+    return (
+      <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+        Le cabinet étudiera votre dossier et vous contactera à l'adresse {email} ou par téléphone si votre profil est retenu.
+      </p>
+    );
+  }
+  const atteint = note.atteint === true;
+  return (
+    <div className={`${cadre} ${atteint ? 'bg-emerald-50 text-emerald-900 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-900' : 'bg-slate-50 text-slate-800 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700'}`} role="status" aria-live="polite">
+      <p className="text-base">
+        Après analyse de votre dossier, vous obtenez <strong className="text-lg">{nombre(note.note)}/{note.sur}</strong>.
+      </p>
+      {note.nonRemplis.length > 0 && (
+        <div className="mt-2">
+          <p>D'après votre dossier, {note.nonRemplis.length > 1 ? 'ces critères éliminatoires ne sont pas remplis' : "ce critère éliminatoire n'est pas rempli"} :</p>
+          <ul className="mt-1 list-disc pl-5">{note.nonRemplis.map((c, i) => <li key={i}>{c}</li>)}</ul>
+        </div>
+      )}
+      {note.seuil !== null ? (
+        <p className="mt-2">
+          Le minimum demandé pour cette offre est de <strong>{nombre(note.seuil)}/{note.sur}</strong>.{' '}
+          {atteint
+            ? 'Votre dossier atteint ce minimum : vous serez contacté pour la suite de la sélection.'
+            : note.nonRemplis.length > 0
+              ? 'Seuls les candidats qui remplissent tous les critères éliminatoires et atteignent ce minimum seront contactés.'
+              : "Votre note n'atteint pas ce minimum. Seuls les candidats qui l'atteignent seront contactés."}
+        </p>
+      ) : (
+        <p className="mt-2">Le cabinet contactera les candidats retenus pour la suite de la sélection.</p>
+      )}
+      <p className="mt-3 text-xs opacity-80">
+        Cette note est établie à partir des informations de votre dossier. Le cabinet vérifiera vos pièces (diplômes, attestations, références) avant toute décision.
+      </p>
+    </div>
+  );
+}
+
 function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
   const [infos, setInfos] = useState<InfosCandidat>(VIDE);
   const [fichiers, setFichiers] = useState<File[]>([]);
@@ -441,6 +496,8 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
   const [progression, setProgression] = useState(0);
   const [erreurEnvoi, setErreurEnvoi] = useState('');
   const [envoye, setEnvoye] = useState<VerificationDossier | null | false>(false);
+  // Note d'ADI, calculée juste après l'envoi : « attente » pendant la notation, null si elle n'a pas pu se faire
+  const [note, setNote] = useState<NoteCandidat | null | 'attente'>('attente');
   // Contrôle des pièces refusé : l'envoi reste bloqué tant que le dossier n'a pas changé
   const [controle, setControle] = useState<VerificationDossier | null>(null);
   const [verrou, setVerrou] = useState(false);
@@ -505,7 +562,7 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
     if (occupe || verrou) return;
     setErreurEnvoi('');
     if (!valider()) return;
-    if (piege) { setEnvoye(null); return; } // robot : on ne garde rien
+    if (piege) { setEnvoye(null); setNote(null); return; } // robot : on ne garde rien
     try {
       // 1. Envoi des documents qui ne sont pas encore partis
       setEtape('envoi');
@@ -529,6 +586,9 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
       }
       setEnvoye(r.verification);
       setTimeout(() => haut.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      // 3. Pendant que le candidat patiente, ADI note son dossier avec la grille de l'offre
+      setNote('attente');
+      noteDuDossier(candId).then(setNote);
     } catch (e) {
       setErreurEnvoi(e instanceof Error ? e.message : "Votre candidature n'a pas pu être envoyée. Réessayez.");
     } finally {
@@ -540,11 +600,11 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
     return (
       <div ref={haut} className="text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
-        <h2 className="mt-3 font-display text-xl font-extrabold text-slate-900 dark:text-white">Votre candidature a bien été reçue</h2>
+        <h2 className="mt-3 font-display text-xl font-extrabold text-slate-900 dark:text-white">Votre candidature a bien été envoyée</h2>
         <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Merci, {infos.prenoms.trim() || infos.nom.trim()}. Votre dossier pour le poste « {offre.titre} » ({fichiers.length} document{fichiers.length > 1 ? 's' : ''}) est
-          entre les mains de notre équipe de recrutement. Nous vous contacterons à l'adresse {infos.email.trim()} ou par téléphone si votre profil est retenu.
+          Merci, {infos.prenoms.trim() || infos.nom.trim()}. Votre dossier pour le poste « {offre.titre} » ({fichiers.length} document{fichiers.length > 1 ? 's' : ''}) est enregistré.
         </p>
+        <ResultatNote note={note} email={infos.email.trim()} />
         {envoye?.statut === 'complet' && envoye.pieces.length > 0 && (
           <p className="mx-auto mt-3 inline-block rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
             ADI a vérifié votre dossier : toutes les pièces demandées sont présentes.
