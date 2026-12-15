@@ -4,7 +4,7 @@ import {
   FileText, Hash, Loader2, Lock, MapPin, MessageCircle, Paperclip, Send, Share2, UploadCloud, X, XCircle
 } from 'lucide-react';
 import {
-  acceptAttr, chargerDocument, dateLongue, deposerCandidature, envoyerPiece, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
+  acceptAttr, chargerDocument, compterOffre, dateLongue, deposerCandidature, envoyerPiece, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
   lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, noteDuDossier, nouvelIdCandidature, offreOuverte, typeLabel,
   useOffresPubliques, verifierFichier,
   type AnnexeOffre, type InfosCandidat, type NoteCandidat, type OffreRecrutement, type VerificationDossier, usePiecesLues } from '../lib/recrutement';
@@ -50,7 +50,7 @@ export default function Recrutement({ setActiveTab }: { setActiveTab: (tab: stri
                 </div>
               ) : offres.length ? (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {offres.map(o => <CarteOffre key={o.id} offre={o} onOuvrir={() => ouvrir(o.id)} />)}
+                  {offres.map(o => <CarteOffre key={o.id} offre={o} onOuvrir={() => { compterOffre(o.id, 'carte'); ouvrir(o.id); }} />)}
                 </div>
               ) : (
                 <div className="rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
@@ -149,6 +149,10 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
   const [postuler, setPostuler] = useState(() => window.location.hash === '#postuler');
   const empile = useRef(false);
 
+  // Vue de l'offre, pour l'administration (une seule fois par onglet)
+  useEffect(() => { compterOffre(offre.id, 'vue'); }, [offre.id]);
+  const compterTelechargement = useCallback(() => compterOffre(offre.id, 'telecharger'), [offre.id]);
+
   useEffect(() => {
     const suivre = () => setPostuler(window.location.hash === '#postuler');
     window.addEventListener('popstate', suivre);
@@ -158,6 +162,7 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
 
   const adresse = () => `${window.location.pathname}${window.location.search}`;
   const allerPostuler = () => {
+    compterOffre(offre.id, 'postuler');
     window.history.pushState(window.history.state, '', `${adresse()}#postuler`);
     empile.current = true;
     setPostuler(true);
@@ -169,12 +174,14 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
   };
 
   const consulter = (a: AnnexeOffre) => {
+    compterOffre(offre.id, 'consulter');
     // Sans lecteur PDF intégré (téléphones), le document s'ouvre dans un nouvel onglet ou l'application PDF
     if (!lecteurPdfDisponible()) { window.open(lienLecture(a), '_blank', 'noopener'); return; }
     setLecture(a);
   };
 
   const partager = async () => {
+    compterOffre(offre.id, 'partager');
     const url = lienOffre(offre.id);
     try {
       if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
@@ -313,6 +320,7 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
                       <a
                         href={a.url}
                         rel="noopener"
+                        onClick={compterTelechargement}
                         className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark"
                       >
                         <Download className="h-4 w-4" /> Télécharger
@@ -355,12 +363,12 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
         </aside>
       </div>
 
-      {lecture && <LecteurDocument annexe={lecture} onFermer={fermerLecture} />}
+      {lecture && <LecteurDocument annexe={lecture} onFermer={fermerLecture} onTelecharger={compterTelechargement} />}
     </div>
   );
 }
 
-function LecteurDocument({ annexe, onFermer }: { annexe: AnnexeOffre; onFermer: () => void }) {
+function LecteurDocument({ annexe, onFermer, onTelecharger }: { annexe: AnnexeOffre; onFermer: () => void; onTelecharger: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [erreur, setErreur] = useState(false);
 
@@ -387,7 +395,7 @@ function LecteurDocument({ annexe, onFermer }: { annexe: AnnexeOffre; onFermer: 
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
           <p className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white" title={annexe.name}>{annexe.name}</p>
           <div className="flex shrink-0 items-center gap-2">
-            <a href={annexe.url} rel="noopener" className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-xs font-bold text-white hover:bg-brand-blue-dark">
+            <a href={annexe.url} rel="noopener" onClick={onTelecharger} className="inline-flex items-center gap-1.5 rounded-xl bg-brand-blue px-3 py-2 text-xs font-bold text-white hover:bg-brand-blue-dark">
               <Download className="h-4 w-4" /> <span className="hidden sm:inline">Télécharger</span>
             </a>
             <button onClick={onFermer} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800 cursor-pointer">
@@ -402,7 +410,7 @@ function LecteurDocument({ annexe, onFermer }: { annexe: AnnexeOffre; onFermer: 
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
               <AlertCircle className="h-8 w-8 text-amber-600" />
               <p className="font-bold text-slate-900 dark:text-white">Le document ne peut pas être affiché ici pour le moment.</p>
-              <a href={annexe.url} rel="noopener" className="inline-flex items-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark">
+              <a href={annexe.url} rel="noopener" onClick={onTelecharger} className="inline-flex items-center gap-2 rounded-xl bg-brand-blue px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-blue-dark">
                 <Download className="h-4 w-4" /> Télécharger le document
               </a>
             </div>

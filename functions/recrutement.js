@@ -52,6 +52,69 @@ function rateLimited(ip, max = 20) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Vues et clics des offres, affichés dans l'administration.
+// Un document par offre dans « recrutement_stats » (le site ne le lit jamais : seule l'administration le consulte).
+
+const CHAMPS_STAT = { vue: 'vues', carte: 'ouvertures', postuler: 'postuler', consulter: 'consulter', telecharger: 'telecharger', partager: 'partager' };
+const ROBOT_RE = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|curl|wget|python|java\//i;
+const statHits = new Map();
+function statLimitee(ip) {
+  const now = Date.now();
+  if (statHits.size > 5000) statHits.clear();
+  const recent = (statHits.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+  recent.push(now);
+  statHits.set(ip, recent);
+  return recent.length > 120;
+}
+
+/** Corps de la requête : JSON, ou texte brut contenant du JSON (envoi sans requête préalable du navigateur) */
+function corpsRequete(req) {
+  const b = req.body;
+  if (b && typeof b === 'object' && !Buffer.isBuffer(b) && Object.keys(b).length) return b;
+  const brut = typeof b === 'string' ? b : Buffer.isBuffer(b) ? b.toString('utf8') : req.rawBody ? req.rawBody.toString('utf8') : '';
+  try {
+    const j = JSON.parse(brut);
+    return j && typeof j === 'object' ? j : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Une vue ou un clic sur une offre publiée (les robots et les envois trop nombreux ne sont pas comptés) */
+async function compterStat(corps, req, res, ip) {
+  const offreId = String(corps.offreId || '');
+  const champ = CHAMPS_STAT[String(corps.type || '')];
+  if (!OFFRE_ID_RE.test(offreId) || !champ) return res.status(400).json({ error: 'Requête invalide.' });
+  if (ROBOT_RE.test(req.get('user-agent') || '') || statLimitee(ip)) return res.status(204).send('');
+  const contenu = await readSiteContent().catch(() => null);
+  const publiee = !!contenu && Array.isArray(contenu.recrutement) && contenu.recrutement.some((o) => o && o.id === offreId);
+  if (!publiee) return res.status(204).send('');
+  // Essai : tout est vérifié, rien n'est compté
+  if (corps.essai === true) return res.json({ ok: true, essai: true, champ });
+  const maj = { [champ]: FieldValue.increment(1), majLe: FieldValue.serverTimestamp() };
+  if (champ === 'vues' && corps.nouveau === true) maj.visiteurs = FieldValue.increment(1);
+  await db.collection('recrutement_stats').doc(offreId).set(maj, { merge: true });
+  return res.status(204).send('');
+}
+
+/** Administration : vues et clics de toutes les offres */
+async function statsOffres(req, res) {
+  if (!await adminConnecte(req)) return res.status(401).json({ error: 'Connexion administrateur requise. Reconnectez-vous, puis réessayez.' });
+  const snap = await db.collection('recrutement_stats').get();
+  const nombre = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+  const stats = {};
+  snap.forEach((d) => {
+    const x = d.data() || {};
+    stats[d.id] = {
+      vues: nombre(x.vues), visiteurs: nombre(x.visiteurs), ouvertures: nombre(x.ouvertures), postuler: nombre(x.postuler),
+      consulter: nombre(x.consulter), telecharger: nombre(x.telecharger), partager: nombre(x.partager)
+    };
+  });
+  res.set('Cache-Control', 'no-store');
+  return res.json({ stats });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Vérification des pièces par ADI
 
 const STATUTS_PIECE = ['presente', 'absente', 'incomplete'];
@@ -730,7 +793,10 @@ exports.recrutementCandidature = onRequest(
       if (origin && !ALLOWED_ORIGINS.includes(origin)) return res.status(403).json({ error: 'Origine non autorisée' });
 
       const ip = (req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim();
-      const action = req.body?.action;
+      const corps = corpsRequete(req);
+      const action = corps.action;
+      if (action === 'stat') return await compterStat(corps, req, res, ip);
+      if (action === 'stats') return await statsOffres(req, res);
       if (action === 'deposer') return await deposer(req, res, ip);
       if (action === 'evaluer') return await evaluer(req, res, ip);
       if (action === 'evaluerAdmin') return await evaluerAdmin(req, res);

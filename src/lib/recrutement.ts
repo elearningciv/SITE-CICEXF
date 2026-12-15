@@ -318,6 +318,76 @@ export function usePiecesLues(offre: OffreRecrutement): string {
   return saisi || texte;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Vues et clics des offres, comptés pour l'administration
+
+/** vue : page de l'offre ouverte ; carte : clic sur l'offre dans la liste ; puis les boutons de la page */
+export type TypeStat = 'vue' | 'carte' | 'postuler' | 'consulter' | 'telecharger' | 'partager';
+export type StatsOffre = {
+  vues: number; visiteurs: number; ouvertures: number; postuler: number; consulter: number; telecharger: number; partager: number;
+};
+export const STATS_VIDES: StatsOffre = { vues: 0, visiteurs: 0, ouvertures: 0, postuler: 0, consulter: 0, telecharger: 0, partager: 0 };
+const SANS_STATS = 'cicexf_sans_stats';
+const ROBOT = /bot|crawl|spider|slurp|preview|headless|lighthouse/i;
+
+/** Les navigateurs utilisés pour l'administration ne sont pas comptés dans les vues et les clics */
+export function nePasCompterCeNavigateur(): void {
+  try { localStorage.setItem(SANS_STATS, '1'); } catch { /* stockage indisponible */ }
+}
+
+/** Compte une vue ou un clic sur une offre (envoi discret : rien n'est affiché, une erreur est ignorée) */
+export function compterOffre(offreId: string, type: TypeStat): void {
+  if (!offreId) return;
+  try {
+    if (localStorage.getItem(SANS_STATS) === '1') return;
+    if (navigator.webdriver || ROBOT.test(navigator.userAgent)) return;
+    let nouveau = false;
+    if (type === 'vue') {
+      // Une vue par offre et par onglet : recharger la page ne la compte pas une seconde fois
+      const cle = `cicexf_vue_${offreId}`;
+      if (sessionStorage.getItem(cle)) return;
+      sessionStorage.setItem(cle, '1');
+      // Visiteur : première vue de cette offre sur cet appareil
+      const deja = `cicexf_vu_${offreId}`;
+      nouveau = !localStorage.getItem(deja);
+      if (nouveau) localStorage.setItem(deja, '1');
+    }
+    // En local, rien n'est envoyé (les chiffres du site restent justes)
+    if (import.meta.env.DEV) { console.info('[Recrutement] compté :', type, offreId, nouveau ? '(nouveau visiteur)' : ''); return; }
+    // Texte brut : le navigateur envoie directement, sans requête préalable ; keepalive : l'envoi aboutit même si la page change
+    fetch(RECRUTEMENT_FN_URL, {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ action: 'stat', offreId, type, nouveau })
+    }).catch(() => { /* sans conséquence pour le visiteur */ });
+  } catch { /* stockage indisponible : rien n'est compté */ }
+}
+
+/** Administration : vues et clics de chaque offre */
+export async function chargerStatsOffres(): Promise<Record<string, StatsOffre>> {
+  const { auth } = await import('../firebaseAuth');
+  const jeton = await auth.currentUser?.getIdToken();
+  if (!jeton) throw new Error('Connexion administrateur requise.');
+  const res = await fetch(RECRUTEMENT_FN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+    body: JSON.stringify({ action: 'stats' }),
+    signal: AbortSignal.timeout(30 * 1000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Statistiques indisponibles.');
+  const stats: Record<string, StatsOffre> = {};
+  for (const [id, x] of Object.entries((data.stats || {}) as Record<string, Partial<StatsOffre>>)) {
+    stats[id] = { ...STATS_VIDES };
+    for (const k of Object.keys(STATS_VIDES) as (keyof StatsOffre)[]) {
+      const v = x?.[k];
+      stats[id][k] = typeof v === 'number' && v > 0 ? v : 0;
+    }
+  }
+  return stats;
+}
+
 /** Offres visibles par le public (copie du contenu du site) */
 export function useOffresPubliques(): { offres: OffreRecrutement[]; chargement: boolean; indisponible: boolean } {
   const content = useSiteContent();

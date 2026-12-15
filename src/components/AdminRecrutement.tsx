@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle, ArrowLeft, Briefcase, CalendarClock, Check, Copy, Download, Eye, FileSpreadsheet, FileText, FolderArchive, FolderOpen,
-  Inbox, Loader2, Lock, Mail, Pencil, Phone, Plus, RefreshCw, ShieldCheck, Star, Trash2, Unlock, UploadCloud, Users, X
+  Inbox, Loader2, Lock, Mail, MousePointerClick, Pencil, Phone, Plus, RefreshCw, ShieldCheck, Star, Trash2, Unlock, UploadCloud, Users, X
 } from 'lucide-react';
 import {
-  acceptAttr, changerStatutCandidature, chargerCandidatures, CONTRATS, dateLongue, ecouterOffres, enregistrerOffre,
+  acceptAttr, changerStatutCandidature, chargerCandidatures, chargerStatsOffres, CONTRATS, dateLongue, ecouterOffres, enregistrerOffre,
   EXT_ANNEXES, extensionOf, finDateLimite, formatTaille, lienFichier, lienOffre, MAX_ANNEXE, nouvelIdOffre,
-  noterCandidature, offreOuverte, STATUT_LABEL, STATUTS_CANDIDATURE, supprimerCandidature, supprimerFichier, supprimerOffre,
+  nePasCompterCeNavigateur, noterCandidature, offreOuverte, STATS_VIDES, STATUT_LABEL, STATUTS_CANDIDATURE, supprimerCandidature, supprimerFichier, supprimerOffre,
   telechargerDossiersZip, televerserAnnexe, verifierFichier,
-  type AnnexeOffre, type Candidature, type EvaluationDossier, type OffreRecrutement, type StatutCandidature, type StatutOffre
+  type AnnexeOffre, type Candidature, type EvaluationDossier, type StatsOffre, type OffreRecrutement, type StatutCandidature, type StatutOffre
 } from '../lib/recrutement';
 
 /** Onglet d'administration « Recrutement » : offres (avec annexes) et candidatures reçues */
@@ -22,6 +22,7 @@ export default function AdminRecrutement() {
   const [filtreOffre, setFiltreOffre] = useState('');
   const [edition, setEdition] = useState<{ offre: OffreRecrutement; nouvelle: boolean } | null>(null);
   const [info, setInfo] = useState('');
+  const [stats, setStats] = useState<Record<string, StatsOffre> | null>(null);
 
   useEffect(() => ecouterOffres(
     (o) => { setOffres(o); setErreurOffres(''); },
@@ -35,6 +36,18 @@ export default function AdminRecrutement() {
     finally { setChargementCand(false); }
   };
   useEffect(() => { charger(); }, []);
+
+  // Les visites faites depuis ce navigateur d'administration ne faussent pas les chiffres
+  useEffect(() => { nePasCompterCeNavigateur(); }, []);
+  // Vues et clics, rechargés à chaque retour sur la liste des offres
+  useEffect(() => {
+    if (vue !== 'offres' || edition) return;
+    let actif = true;
+    chargerStatsOffres()
+      .then(s => { if (actif) setStats(s); })
+      .catch(e => { console.error('Vues et clics des offres :', e); if (actif) setStats(v => v || {}); });
+    return () => { actif = false; };
+  }, [vue, edition]);
 
   useEffect(() => { if (!info) return; const t = setTimeout(() => setInfo(''), 3500); return () => clearTimeout(t); }, [info]);
 
@@ -97,6 +110,7 @@ export default function AdminRecrutement() {
       {vue === 'offres' ? (
         <ListeOffres
           offres={offres}
+          stats={stats}
           erreur={erreurOffres}
           parOffre={parOffre}
           onModifier={(o) => setEdition({ offre: o, nouvelle: false })}
@@ -133,8 +147,41 @@ function BadgeOffre({ offre }: { offre: OffreRecrutement }) {
   return <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${style}`}>{expiree ? 'Date limite passée' : STATUT_LABEL[offre.statut]}</span>;
 }
 
-function ListeOffres({ offres, erreur, parOffre, onModifier, onCopier, onVoirCandidatures, onInfo }: {
+/** Vues et clics d'une offre publiée (comptés sur le site, hors navigateurs de l'administration) */
+function VuesEtClics({ s }: { s: StatsOffre | null }) {
+  if (!s) return <div className="mt-2 h-6 w-64 max-w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />;
+  const clics = s.ouvertures + s.postuler + s.consulter + s.telecharger + s.partager;
+  const nb = (n: number) => n.toLocaleString('fr-FR');
+  const pluriel = (n: number, mot: string) => `${nb(n)} ${mot}${n > 1 ? 's' : ''}`;
+  const detail: [string, number][] = [
+    ['Ouverte depuis la liste', s.ouvertures], ['Postuler', s.postuler], ['Consulter un document', s.consulter],
+    ['Télécharger un document', s.telecharger], ['Partager', s.partager]
+  ];
+  return (
+    <div className="mt-2 space-y-1">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span title="Nombre de fois où la page de l'offre a été ouverte" className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 font-bold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+          <Eye className="h-3.5 w-3.5" /> {pluriel(s.vues, 'vue')}
+        </span>
+        <span title="Nombre d'appareils différents qui ont ouvert l'offre" className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <Users className="h-3.5 w-3.5" /> {pluriel(s.visiteurs, 'visiteur')}
+        </span>
+        <span title="Clics sur l'offre dans la liste et sur les boutons de sa page" className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <MousePointerClick className="h-3.5 w-3.5" /> {pluriel(clics, 'clic')}
+        </span>
+      </div>
+      {clics > 0 && (
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          {detail.filter(([, n]) => n > 0).map(([libelle, n]) => `${libelle} : ${nb(n)}`).join(' · ')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ListeOffres({ offres, stats, erreur, parOffre, onModifier, onCopier, onVoirCandidatures, onInfo }: {
   offres: OffreRecrutement[] | null;
+  stats: Record<string, StatsOffre> | null;
   erreur: string;
   parOffre: Record<string, { total: number; nouvelles: number }>;
   onModifier: (o: OffreRecrutement) => void;
@@ -168,6 +215,7 @@ function ListeOffres({ offres, erreur, parOffre, onModifier, onCopier, onVoirCan
       <p className="text-sm text-slate-600 dark:text-slate-400">
         Les offres ouvertes ou clôturées apparaissent dans l'onglet « Actualités › Recrutement » du site, environ une minute après leur enregistrement.
         Chaque offre a son lien à partager ; chaque document joint a aussi son lien de téléchargement direct.
+        Sous chaque offre : ses vues et ses clics sur le site (comptés depuis le 15 décembre 2026, sans vos propres visites).
       </p>
       {erreur && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreur}</p>}
       {erreurAction && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">{erreurAction}</p>}
@@ -190,6 +238,7 @@ function ListeOffres({ offres, erreur, parOffre, onModifier, onCopier, onVoirCan
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {[o.lieu, o.contrat, o.dateLimite ? `date limite : ${dateLongue(o.dateLimite)}` : 'sans date limite'].filter(Boolean).join(' · ')}
                 </p>
+                {o.statut !== 'brouillon' && <VuesEtClics s={stats ? stats[o.id] || STATS_VIDES : null} />}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button onClick={() => onVoirCandidatures(o.id)} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
