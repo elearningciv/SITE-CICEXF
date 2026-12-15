@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, Briefcase, CalendarClock, CheckCircle2, Download, Eye, FileSpreadsheet,
-  FileText, Hash, Loader2, Lock, MapPin, MessageCircle, Paperclip, Send, Share2, Sparkles, UploadCloud, X, XCircle
+  FileText, Hash, Loader2, Lock, MapPin, MessageCircle, Paperclip, Send, Share2, UploadCloud, X, XCircle
 } from 'lucide-react';
-import { openAdilineForDossier } from '../lib/adilineApi';
 import {
   acceptAttr, chargerDocument, dateLongue, deposerCandidature, envoyerPiece, estPdf, EXT_CANDIDATURE, extensionOf, formatTaille,
   lecteurPdfDisponible, lienLecture, lienOffre, MAX_DOSSIER, MAX_PIECE, MAX_PIECES, nouvelIdCandidature, offreOuverte, typeLabel,
@@ -303,28 +302,6 @@ function DetailOffre({ offre, onRetour }: { offre: OffreRecrutement; onRetour: (
 
       {lecture && <LecteurDocument annexe={lecture} onFermer={fermerLecture} />}
 
-      {ouverte && (
-        <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-brand-blue/5 p-5 ring-1 ring-brand-blue/15 dark:bg-sky-400/10 dark:ring-sky-400/20 sm:flex-row sm:items-center sm:p-6">
-          <div className="flex-1">
-            <p className="flex items-center gap-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
-              <Sparkles className="h-5 w-5 shrink-0 text-brand-blue dark:text-sky-300" /> Avant de postuler, faites vérifier votre dossier par ADI
-            </p>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Envoyez votre dossier à notre assistante (un PDF qui regroupe vos pièces, ou un fichier ZIP) : elle vous dit si toutes les pièces demandées y sont et le compare aux critères de l'offre. C'est gratuit.
-              Tout ce que vous déclarez sera vérifié par le cabinet (diplômes, attestations, références) : une fausse déclaration élimine la candidature.
-              Cette vérification ne vaut pas candidature : pour postuler, utilisez le formulaire ci-dessous.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => openAdilineForDossier(offre.titre)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-blue px-5 py-3 text-sm font-bold text-white hover:bg-brand-blue-dark"
-          >
-            <Sparkles className="h-4 w-4" /> Faire vérifier mon dossier
-          </button>
-        </div>
-      )}
-
       <div id="postuler" className="mt-6 scroll-mt-28 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:p-8">
         {ouverte ? (
           <FormulaireCandidature offre={offre} />
@@ -569,8 +546,8 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
           entre les mains de notre équipe de recrutement. Nous vous contacterons à l'adresse {infos.email.trim()} ou par téléphone si votre profil est retenu.
         </p>
         {envoye?.statut === 'complet' && envoye.pieces.length > 0 && (
-          <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-            <Sparkles className="h-4 w-4" /> ADI a vérifié votre dossier : toutes les pièces demandées sont présentes.
+          <p className="mx-auto mt-3 inline-block rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            ADI a vérifié votre dossier : toutes les pièces demandées sont présentes.
           </p>
         )}
       </div>
@@ -611,12 +588,9 @@ function FormulaireCandidature({ offre }: { offre: OffreRecrutement }) {
 
         <div>
           <p className="mb-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">Vos documents *</p>
-          <p className="mb-2 flex items-start gap-2 rounded-xl bg-brand-blue/5 p-3 text-xs text-slate-700 ring-1 ring-brand-blue/15 dark:bg-sky-400/10 dark:text-slate-300 dark:ring-sky-400/20">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue dark:text-sky-300" />
-            <span>
-              Déposez vos pièces en plusieurs fichiers, ou en un seul (un PDF qui regroupe tout, ou un fichier ZIP).
-              Avant l'envoi, <strong>ADI vérifie que toutes les pièces demandées sont dans votre dossier</strong> : s'il en manque une, l'envoi est bloqué et vous voyez ce qui manque.
-            </span>
+          <p className="mb-2 rounded-xl bg-brand-blue/5 p-3 text-xs text-slate-700 ring-1 ring-brand-blue/15 dark:bg-sky-400/10 dark:text-slate-300 dark:ring-sky-400/20">
+            Déposez vos pièces en plusieurs fichiers, ou en un seul (un PDF qui regroupe tout, ou un fichier ZIP).
+            Au moment de l'envoi, <strong>ADI vérifie que toutes les pièces demandées sont dans votre dossier</strong> : s'il en manque une, l'envoi est bloqué et vous voyez ce qui manque.
           </p>
           <div
             onDragOver={e => { e.preventDefault(); setSurvol(true); }}

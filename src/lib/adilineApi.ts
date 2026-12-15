@@ -2,23 +2,6 @@
 export const ADILINE_API_URL = import.meta.env.VITE_ADILINE_API_URL
   || 'https://europe-west1-project-a93f5a0f-743d-4552-852.cloudfunctions.net/adilineChat';
 
-// Offer whose dossier check was asked from the Recrutement page; read once by the chat window,
-// which may not be loaded yet when the button is clicked
-let pendingCvCheck: string | null = null;
-
-/** Opens ADI ready to check the visitor's dossier (or CV) against a recruitment offer */
-export function openAdilineForDossier(offerTitle: string) {
-  pendingCvCheck = offerTitle;
-  window.dispatchEvent(new Event('cicexf:open-adiline'));
-}
-
-/** Offer title of a pending dossier check, if any (cleared once read) */
-export function takePendingDossierCheck(): string | null {
-  const title = pendingCvCheck;
-  pendingCvCheck = null;
-  return title;
-}
-
 /** Sends one request to ADI and returns her whole answer as text (used by the admin tools) */
 export async function askAdiline(message: string): Promise<string> {
   const res = await fetch(ADILINE_API_URL, {
