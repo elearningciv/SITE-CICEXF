@@ -7,6 +7,7 @@
     "node": "24"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@google/genai": "^2.4.0",
     "archiver": "^8.0.0",
     "firebase-admin": "^12.7.0",

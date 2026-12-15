@@ -72,6 +72,42 @@ function formatDuration(totalSeconds: number): string {
 // Contacts in ADI's answers are clickable: the cabinet's WhatsApp number opens WhatsApp,
 // other Ivorian numbers start a call, e-mail addresses open the mail app, web addresses open the page.
 const WHATSAPP_DIGITS = '2250701970065';
+// Silence très court : démarre le lecteur pendant le clic (exigé par l'iPhone)
+const SILENCE_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+
+/** Texte d'une réponse prêt à être lu, découpé en morceaux (le premier est court : la voix démarre vite) */
+function decouperPourLecture(brut: string): string[] {
+  const texte = brut
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .split('\n')
+    .map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/[*#_`>|~]/g, '').trim())
+    .filter(Boolean)
+    .map(l => (/[.!?:;…]$/.test(l) ? l : `${l}.`))
+    .join(' ')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const phrases = texte.match(/[^.!?…]+[.!?…]+["»)]*\s*|[^.!?…]+$/g) || [];
+  const morceaux: string[] = [];
+  let courant = '';
+  for (const p of phrases) {
+    const limite = morceaux.length === 0 ? 110 : 400;
+    if (courant && (courant + p).length > limite) { morceaux.push(courant.trim()); courant = ''; }
+    courant += p;
+  }
+  if (courant.trim()) morceaux.push(courant.trim());
+  return morceaux.flatMap(m => (m.length > 700 ? (m.match(/[\s\S]{1,650}(?:\s|$)/g) || [m]).map(x => x.trim()) : [m])).filter(Boolean).slice(0, 15);
+}
+
+/** Voix française la plus naturelle du navigateur (secours) */
+function meilleureVoixFrancaise(): SpeechSynthesisVoice | null {
+  const voix = window.speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang));
+  const score = (v: SpeechSynthesisVoice) =>
+    (/natural|neural|online|premium|enhanced|google/i.test(v.name) ? 4 : 0) + (/fr[-_]FR/i.test(v.lang) ? 2 : 0) + (v.localService ? 0 : 1);
+  return voix.sort((a, b) => score(b) - score(a))[0] || null;
+}
+
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const CONTACT_RE = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)|((?:\+?225[\s.-]?)?(?:0[1579]|2[1-7])(?:[\s.-]?\d{2}){4})|((?:https?:\/\/|www\.)[^\s<)]+[^\s<).,;:!?])/g;
 const LINK_CLASS = 'font-semibold text-brand-blue underline underline-offset-2 hover:text-brand-blue-dark dark:text-sky-300 break-words';
@@ -498,27 +534,85 @@ Comment puis-je vous accompagner aujourd'hui ?`,
     setLiveTranscription('');
   };
 
-  // Text-to-Speech playback
+  // Lecture à voix haute : voix naturelle d'ADI (générée par le serveur), morceau par morceau ;
+  // la voix du navigateur ne sert qu'en secours
+  const lectureRef = useRef<{ audio: HTMLAudioElement | null; jeton: number; urls: string[]; ctrl: AbortController | null }>(
+    { audio: null, jeton: 0, urls: [], ctrl: null }
+  );
+
+  const arreterLecture = () => {
+    const l = lectureRef.current;
+    l.jeton++;
+    l.ctrl?.abort();
+    l.ctrl = null;
+    if (l.audio) { l.audio.onended = null; l.audio.onerror = null; l.audio.pause(); }
+    l.urls.forEach(u => URL.revokeObjectURL(u));
+    l.urls = [];
+    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+    setActiveSpeechMsgId(null);
+  };
+
+  useEffect(() => { if (!isOpen) arreterLecture(); }, [isOpen]);
+  useEffect(() => () => arreterLecture(), []);
+
+  const lireAvecNavigateur = (texte: string, jeton: number) => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) { setActiveSpeechMsgId(null); return; }
+    const u = new SpeechSynthesisUtterance(texte);
+    u.lang = 'fr-FR';
+    const voix = meilleureVoixFrancaise();
+    if (voix) u.voice = voix;
+    u.onend = u.onerror = () => { if (jeton === lectureRef.current.jeton) setActiveSpeechMsgId(null); };
+    window.speechSynthesis.speak(u);
+  };
+
   const handleToggleSpeak = (msgId: string, text: string) => {
-    if (typeof window === 'undefined' || !window.speechSynthesis) return;
-
-    if (activeSpeechMsgId === msgId) {
-      window.speechSynthesis.cancel();
-      setActiveSpeechMsgId(null);
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-    const cleanText = text.replace(/[*#_`]/g, '').replace(/https?:\/\/\S+/g, '');
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = 'fr-FR';
-    utterance.rate = 1.05;
-
-    utterance.onend = () => setActiveSpeechMsgId(null);
-    utterance.onerror = () => setActiveSpeechMsgId(null);
-
+    if (activeSpeechMsgId === msgId) { arreterLecture(); return; }
+    arreterLecture();
+    const morceaux = decouperPourLecture(text);
+    if (!morceaux.length) return;
+    const l = lectureRef.current;
+    const jeton = ++l.jeton;
+    const ctrl = new AbortController();
+    l.ctrl = ctrl;
+    // iPhone : le lecteur doit démarrer pendant le clic ; un silence le « déverrouille » pour la suite
+    if (!l.audio) l.audio = new Audio();
+    const audio = l.audio;
+    audio.src = SILENCE_WAV;
+    audio.play().catch(() => {});
     setActiveSpeechMsgId(msgId);
-    window.speechSynthesis.speak(utterance);
+
+    const charger = (t: string) => fetch(ADILINE_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ voix: t }),
+      signal: ctrl.signal
+    })
+      .then(r => { if (!r.ok) throw new Error(`voix ${r.status}`); return r.blob(); })
+      .then(b => { const u = URL.createObjectURL(b); l.urls.push(u); return u; });
+
+    (async () => {
+      // Tous les morceaux se préparent en même temps : la lecture s'enchaîne sans pause
+      const sons = morceaux.map(m => { const p = charger(m); p.catch(() => {}); return p; });
+      for (let i = 0; i < morceaux.length; i++) {
+        let url: string;
+        try {
+          url = await sons[i];
+        } catch {
+          // Voix naturelle indisponible : la suite est lue par la voix du navigateur
+          if (jeton === l.jeton) lireAvecNavigateur(morceaux.slice(i).join(' '), jeton);
+          return;
+        }
+        if (jeton !== l.jeton) return;
+        await new Promise<void>(resolve => {
+          audio.onended = () => resolve();
+          audio.onerror = () => resolve();
+          audio.src = url;
+          audio.play().catch(() => resolve());
+        });
+        if (jeton !== l.jeton) return;
+      }
+      setActiveSpeechMsgId(null);
+    })();
   };
 
   // File upload handler (PDF, Word .docx or image)

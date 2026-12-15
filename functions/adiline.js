@@ -363,6 +363,8 @@ function calculerDevis(args, live) {
 // ---------------------------------------------------------------------------
 const hits = new Map();
 const logHits = new Map();
+const voixHits = new Map();
+const { syntheseVocale } = require('./voix');
 function rateLimited(ip, store = hits, max = 30) {
   const now = Date.now();
   const recent = (store.get(ip) || []).filter(t => now - t < 10 * 60 * 1000);
@@ -573,6 +575,9 @@ exports.adilineChat = onRequest(
         return res.status(500).json({ error: 'Enregistrement impossible' });
       }
     }
+
+    // Lecture d'une réponse à voix haute (voix naturelle)
+    if (req.body && typeof req.body.voix === 'string') return syntheseVocale(req, res, () => rateLimited(ip, voixHits, 60));
 
     if (rateLimited(ip)) return res.status(429).json({ error: 'Trop de messages. Merci de patienter quelques minutes.' });
 
