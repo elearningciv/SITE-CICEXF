@@ -139,7 +139,9 @@ export default function Carousel({
               style={{ width: `${100 / visible}%` }}
               aria-hidden={i < index || i >= index + visible}
             >
-              {slide}
+              {/* The loop's repeated items are filled only when they come into view: the page's text
+                  (search engines, screen readers) holds each item once */}
+              {i < Math.max(slides.length, index + visible) ? slide : null}
             </li>
           ))}
         </ul>

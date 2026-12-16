@@ -18,6 +18,15 @@ import InteractiveSectionTabs from './InteractiveSectionTabs';
 import DetailHeader from './DetailHeader';
 import FormationDetail from './FormationDetail';
 import { buildFormationTabSections, buildAccompanimentTabSections } from '../lib/interactiveTabsHelper';
+import { cheminFormation, formationParAdresse, modaliteLisible, texteSimple, titreCourt } from '../lib/seoText';
+import { usePageDetail } from '../lib/pageSeo';
+import { SEO_PAGES } from '../seo';
+
+const SEO_FORMATIONS = { chemin: SEO_PAGES.formations.path, titre: SEO_PAGES.formations.title, description: SEO_PAGES.formations.description };
+
+/** Formation of an address or of a link from another page (identifier, slug, or the former « data-analyst ») */
+const trouverFormation = (formations: Formation[], cle: string | null) =>
+  cle ? formationParAdresse(formations, cle) || (cle === 'data-analyst' ? formations.find(f => f.id === 'da-master') : undefined) : undefined;
 
 export function getTailoredDataForAxis(title: string, sub: any) {
   const t = title.toLowerCase();
@@ -786,9 +795,7 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
   // Domains managed in the admin (falls back to the built-in list)
   const allDomains = useMemo(() => enrichDomains(domains && domains.length > 0 ? domains : DOMAINS_INTERVENTION, 'formation'), [domains]);
   // Determine if outer routing requires a specific tab or selection
-  const matchedFormation = selectedDomainId
-    ? formations.find(f => f.id === selectedDomainId || f.slug === selectedDomainId || (selectedDomainId === 'data-analyst' && f.id === 'da-master'))
-    : null;
+  const matchedFormation = trouverFormation(formations, selectedDomainId) || null;
   const isOuterCert = !!matchedFormation;
   const matchedOuterDomain = selectedDomainId && !matchedFormation
     ? allDomains.find(d => d.id === selectedDomainId)
@@ -839,9 +846,7 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
       setSelectedDomainObj(null);
       setSelectedFormation(null);
     } else {
-      const foundFormation = selectedDomainId
-        ? formations.find(f => f.id === selectedDomainId || f.slug === selectedDomainId || (selectedDomainId === 'data-analyst' && f.id === 'da-master'))
-        : null;
+      const foundFormation = trouverFormation(formations, selectedDomainId);
 
       if (foundFormation) {
         setActiveSubTab('certifications');
@@ -857,6 +862,41 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
       }
     }
   }, [selectedDomainId]);
+
+  // The formations managed in the administration arrive a moment after the page:
+  // the formation of the address (/formations/<slug>) opens as soon as it is known
+  useEffect(() => {
+    if (!selectedDomainId || selectedFormation) return;
+    const found = trouverFormation(formations, selectedDomainId);
+    if (found) {
+      setActiveSubTab('certifications');
+      setSelectedFormation(found);
+      setSelectedDomainObj(null);
+    }
+  }, [formations]);
+
+  // Each formation has its own address, title and description (search engines, shared links)
+  usePageDetail(selectedFormation ? {
+    chemin: cheminFormation(selectedFormation),
+    titre: titreCourt(selectedFormation.title),
+    description: texteSimple(`Formation ${modaliteLisible(selectedFormation.modality)} de ${selectedFormation.duration} à Abidjan : ${selectedFormation.shortDescription || selectedFormation.context || ''}`, 158),
+    image: selectedFormation.featuredImage
+  } : null, SEO_FORMATIONS);
+
+  // Back and forward buttons between the list and a formation
+  useEffect(() => {
+    const suivre = () => {
+      const m = /^\/formations\/([^/]+)\/?$/.exec(window.location.pathname);
+      if (!m) {
+        if (/^\/formations\/?$/.test(window.location.pathname)) setSelectedFormation(null);
+        return;
+      }
+      const found = trouverFormation(formations, m[1]);
+      if (found) { setActiveSubTab('certifications'); setSelectedFormation(found); setSelectedDomainObj(null); }
+    };
+    window.addEventListener('popstate', suivre);
+    return () => window.removeEventListener('popstate', suivre);
+  }, [formations]);
 
   // Handle specialty selection from the header's brown sub-navigation band
   useEffect(() => {
@@ -1360,6 +1400,9 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
         {/* -------------------- UNIFIED TOP TOOLBAR: DROPDOWN FILTER + SEARCH + FORMATIONS COUNT -------------------- */}
         {!selectedFormation && !selectedDomainObj && (
           <div className="mb-5 w-full animate-in fade-in duration-300">
+            <h1 className="mb-4 font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              Formations certifiantes à Abidjan et en ligne
+            </h1>
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2 sm:p-2.5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
               
               {/* 1. Bouton de filtre en liste déroulante (placé avant le bouton de recherche) */}
@@ -2126,16 +2169,19 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
 
                           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
                             <span className="font-bold text-xs sm:text-sm text-brand-emerald font-mono">{formation.price}</span>
-                            <button
+                            <a
+                              href={cheminFormation(formation)}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                                e.preventDefault();
                                 handleSelectFormation(formation);
                               }}
                               className="px-3.5 py-1.5 bg-brand-emerald hover:bg-brand-emerald-dark text-white rounded-xl text-xs font-bold transition-all flex items-center space-x-1 cursor-pointer shadow-sm hover:scale-105 active:scale-95"
                             >
                               <span>Voir le programme</span>
                               <ChevronRight className="w-3.5 h-3.5" />
-                            </button>
+                            </a>
                           </div>
                         </div>
                       </div>

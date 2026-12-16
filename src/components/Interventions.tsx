@@ -39,6 +39,11 @@ import { PRESET_SOFTWARE_TOOLS } from '../data/softwarePresets';
 import { getDomainImage } from '../lib/domainImages';
 import { enrichDomains } from '../data/domainContent';
 import DomainOverview from './DomainOverview';
+import { cheminPole, texteSimple, titreCourt } from '../lib/seoText';
+import { usePageDetail } from '../lib/pageSeo';
+import { SEO_PAGES } from '../seo';
+
+const SEO_ACCOMPAGNEMENT = { chemin: SEO_PAGES.accompagnements.path, titre: SEO_PAGES.accompagnements.title, description: SEO_PAGES.accompagnements.description };
 import InteractiveSectionTabs from './InteractiveSectionTabs';
 import DetailHeader from './DetailHeader';
 import { buildAccompanimentTabSections } from '../lib/interactiveTabsHelper';
@@ -143,6 +148,13 @@ export default function Interventions({
 
   const selectedDomainObj = allDomains.find(d => d.id === selectedDomainId) || null;
 
+  // Each expertise pole has its own address (/accompagnement/<pôle>), title and description
+  usePageDetail(selectedDomainObj ? {
+    chemin: cheminPole(selectedDomainObj),
+    titre: titreCourt(selectedDomainObj.title),
+    description: texteSimple(`${selectedDomainObj.shortDescription || selectedDomainObj.description || ''} Conseil, expertise et formation par le CICEXF à Abidjan.`, 158)
+  } : null, SEO_ACCOMPAGNEMENT);
+
   return (
     <div id="accompagnements-view" className="pt-4 pb-8 bg-white dark:bg-slate-950 font-sans min-h-screen">
       <div className={`${activeSubIdx !== null ? 'w-full max-w-[1850px] px-3 sm:px-6 lg:px-10' : 'max-w-7xl px-4 sm:px-6 lg:px-8'} mx-auto`}>
@@ -150,6 +162,9 @@ export default function Interventions({
         {/* 1. List of Accompanying Domains (If none selected) */}
         {!selectedDomainObj ? (
           <div className="space-y-6 animate-in fade-in duration-300">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              Conseil et expertise pour les organisations
+            </h1>
             {/* Grid display of all major domains simultaneously */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {allDomains.map((domain, index) => {
@@ -182,7 +197,15 @@ export default function Interventions({
                           Domaine {displayNum}
                         </p>
                         <h3 className="font-display text-base font-extrabold leading-snug text-slate-900 dark:text-white group-hover:text-brand-emerald dark:group-hover:text-orange-300 transition-colors">
-                          {domain.title}
+                          <a
+                            href={cheminPole(domain)}
+                            onClick={(e) => {
+                              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { e.stopPropagation(); return; }
+                              e.preventDefault();
+                            }}
+                          >
+                            {domain.title}
+                          </a>
                         </h3>
                         <p className="text-sm text-slate-600 dark:text-slate-400 font-sans leading-relaxed line-clamp-3">
                           {domain.shortDescription}

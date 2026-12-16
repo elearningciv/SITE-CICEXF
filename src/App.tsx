@@ -10,7 +10,9 @@ import { trackVisit } from './lib/tracker';
 import { MessageSquare, ArrowUp, X, Sparkles, ChevronLeft, ChevronRight, Bot } from 'lucide-react';
 import { FORMATIONS, DOMAINS_INTERVENTION, BLOG_POSTS, PARTNERS, PROJECTS } from './data';
 import { Formation, DomainIntervention, Project, BlogPost } from './types';
-import { SEO_PAGES, SITE_URL } from './seo';
+import { SEO_PAGES, TAB_PATHS, lireAdresse } from './seo';
+import { appliquerSeo } from './lib/pageSeo';
+import { corrigerTitre, dureeLisible, normaliserFormation } from './lib/seoText';
 import { cachedSiteContent, loadSiteContent, type SiteContent } from './lib/siteContent';
 
 const NAVIGATION_ORDER = [
@@ -37,27 +39,7 @@ const TAB_LABELS: Record<string, string> = {
   contact: 'Contact'
 };
 
-// Each tab gets its own URL so pages can be shared, bookmarked and indexed
-const TAB_PATHS: Record<string, string> = {
-  home: '/',
-  about: '/qui-sommes-nous',
-  accompagnements: '/accompagnement',
-  formations: '/formations',
-  elearning: '/e-learning',
-  realisations: '/realisations',
-  news: '/actualites',
-  recrutement: '/recrutement',
-  catalogue: '/catalogue',
-  partners: '/partenaires',
-  contact: '/contact',
-  confidentialite: '/confidentialite',
-  admin: '/admin'
-};
-
-const getTabFromPath = (pathname: string): string => {
-  const clean = pathname.replace(/\/+$/, '') || '/';
-  return Object.keys(TAB_PATHS).find(tab => TAB_PATHS[tab] === clean) || 'home';
-};
+const getTabFromPath = (pathname: string): string => lireAdresse(pathname).tab;
 
 // Secondary pages, the chatbot and the admin console are downloaded on demand
 const About = lazy(() => import('./components/About'));
@@ -74,6 +56,7 @@ const Partners = lazy(() => import('./components/Partners'));
 const AdilineChatbot = lazy(() => import('./components/AdilineChatbot'));
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const AdminLoginModal = lazy(() => import('./components/AdminLoginModal'));
+const NotFound = lazy(() => import('./components/NotFound'));
 
 // Firebase is downloaded after the first render (it is the heaviest part of the site)
 const loadFirebase = () => import('./firebase');
@@ -94,7 +77,16 @@ try {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>(() => getTabFromPath(window.location.pathname));
-  const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);
+  // Detailed page of the address (/formations/<slug>, /accompagnement/<pôle>, /realisations/<étude>)
+  const [selectedDomainId, setSelectedDomainId] = useState<string | null>(() => {
+    const { tab, detail } = lireAdresse(window.location.pathname);
+    return tab === 'news' ? null : detail;
+  });
+  // Article of the address (/actualites/<article>)
+  const [articleId, setArticleId] = useState<string | null>(() => {
+    const { tab, detail } = lireAdresse(window.location.pathname);
+    return tab === 'news' ? detail : null;
+  });
   const [preselectedDomain, setPreselectedDomain] = useState<string>('Consultance');
   const [isAiModalOpen, setIsAiModalOpen] = useState<boolean>(false);
   const [hasOpenedAssistant, setHasOpenedAssistant] = useState<boolean>(false);
@@ -127,7 +119,7 @@ export default function App() {
   const initialDeletedMap = getInitialDeletedMap();
 
   // Real-time synced content states
-  const [formations, setFormations] = useState<any[]>(() => FORMATIONS.filter(f => !initialDeletedMap.formations.includes(f.id)));
+  const [formations, setFormations] = useState<any[]>(() => FORMATIONS.filter(f => !initialDeletedMap.formations.includes(f.id)).map(normaliserFormation));
   const [accompagnements, setAccompagnements] = useState<any[]>(() => DOMAINS_INTERVENTION.filter(d => !initialDeletedMap.accompagnements.includes(d.id)));
   const [realisations, setRealisations] = useState<any[]>(() => PROJECTS.filter(p => !initialDeletedMap.realisations.includes(p.id)));
   const [blogPosts, setBlogPosts] = useState<any[]>(() => BLOG_POSTS.filter(p => !initialDeletedMap.blog_posts.includes(p.id)));
@@ -168,7 +160,7 @@ export default function App() {
         return 0;
       };
       const sortedDbFormations = [...latestDbFormations].sort((a, b) => getFormationTime(b) - getFormationTime(a));
-      const mergedFormations = [...sortedDbFormations, ...FORMATIONS.filter(f => !sortedDbFormations.some(df => df.id === f.id))].map(f => ({
+      const mergedFormations = [...sortedDbFormations, ...FORMATIONS.filter(f => !sortedDbFormations.some(df => df.id === f.id))].map(f => normaliserFormation({
         ...f,
         title: cleanEntityTitle(f.title)
       }));
@@ -194,7 +186,7 @@ export default function App() {
       const sortedDbBlog = [...latestDbBlog].sort((a, b) => getPostTime(b) - getPostTime(a));
       const mergedBlog = [...sortedDbBlog, ...BLOG_POSTS.filter(p => !sortedDbBlog.some(dp => dp.id === p.id))].map(p => ({
         ...p,
-        title: cleanEntityTitle(p.title)
+        title: corrigerTitre(cleanEntityTitle(p.title))
       }));
       setBlogPosts(mergedBlog.filter(p => !deletedMap.blog_posts.includes(p.id)));
 
@@ -262,10 +254,13 @@ export default function App() {
       // Persisting cleaned titles requires admin write access
       if (isAdminRef.current) snapshot.docs.forEach(async (d) => {
         const data = d.data();
-        if (data.title && /Nouvelle\s+Formation\s+d['’]Excellence/i.test(data.title)) {
-          const cleaned = cleanEntityTitle(data.title);
+        // Spelling of the title (« CERIFICATION », « sécurité informatique » → « cybersécurité ») and
+        // duration (« 12 Heure » → « 12 heures ») are corrected in the database too
+        const cleaned = data.title ? corrigerTitre(cleanEntityTitle(data.title)) : data.title;
+        const duration = typeof data.duration === 'string' ? dureeLisible(data.duration) : data.duration;
+        if (cleaned !== data.title || duration !== data.duration) {
           try {
-            await updateDoc(doc(db, 'formations', d.id), { title: cleaned });
+            await updateDoc(doc(db, 'formations', d.id), { title: cleaned, duration });
           } catch (e) {
             console.warn("Auto-clean formation title in DB:", e);
           }
@@ -294,8 +289,8 @@ export default function App() {
       latestDbBlog = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       if (isAdminRef.current) snapshot.docs.forEach(async (d) => {
         const data = d.data();
-        if (data.title && /Nouvelle\s+Formation\s+d['’]Excellence/i.test(data.title)) {
-          const cleaned = cleanEntityTitle(data.title);
+        const cleaned = data.title ? corrigerTitre(cleanEntityTitle(data.title)) : data.title;
+        if (cleaned !== data.title) {
           try {
             await updateDoc(doc(db, 'blog_posts', d.id), { title: cleaned });
           } catch (e) {
@@ -435,35 +430,40 @@ export default function App() {
 
   // Keep the URL and document title in sync with the active tab
   useEffect(() => {
+    const here = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (activeTab === 'notfound') {
+      appliquerSeo({ chemin: here, titre: 'Page introuvable | CICEXF', description: "Cette page n'existe pas ou a été déplacée. Retrouvez les formations, l'accompagnement et les contacts du CICEXF.", robots: 'noindex, follow' });
+      return;
+    }
     const path = TAB_PATHS[activeTab] || '/';
-    if (window.location.pathname !== path) {
+    // A detailed page of this section (/formations/<slug>...) keeps its address and sets its own title
+    const detailPage = path !== '/' && here.startsWith(`${path}/`);
+    if (here !== path && !detailPage) {
       window.history.pushState({ tab: activeTab }, '', path);
     }
+    if (detailPage) return;
     // Title, description and canonical address of the page (search engines and link previews)
     const seo = SEO_PAGES[activeTab];
-    document.title = seo ? seo.title : activeTab === 'admin' ? 'Administration | CICEXF' : `${TAB_LABELS[activeTab] || 'CICEXF'} | CICEXF`;
-    const setMeta = (selector: string, attr: 'content' | 'href', value: string, create: () => HTMLElement) => {
-      let el = document.head.querySelector(selector) as HTMLElement | null;
-      if (!el) { el = create(); document.head.appendChild(el); }
-      el.setAttribute(attr, value);
-    };
     if (seo) {
-      const url = SITE_URL + seo.path;
-      setMeta('meta[name="description"]', 'content', seo.description, () => Object.assign(document.createElement('meta'), { name: 'description' }));
-      setMeta('link[rel="canonical"]', 'href', url, () => Object.assign(document.createElement('link'), { rel: 'canonical' }));
-      setMeta('meta[property="og:title"]', 'content', seo.title, () => { const m = document.createElement('meta'); m.setAttribute('property', 'og:title'); return m; });
-      setMeta('meta[property="og:description"]', 'content', seo.description, () => { const m = document.createElement('meta'); m.setAttribute('property', 'og:description'); return m; });
-      setMeta('meta[property="og:url"]', 'content', url, () => { const m = document.createElement('meta'); m.setAttribute('property', 'og:url'); return m; });
+      appliquerSeo({ chemin: seo.path, titre: seo.title, description: seo.description });
+    } else {
+      // The admin console stays out of search results
+      appliquerSeo({
+        chemin: path,
+        titre: activeTab === 'admin' ? 'Administration | CICEXF' : `${TAB_LABELS[activeTab] || 'CICEXF'} | CICEXF`,
+        description: SEO_PAGES.home.description,
+        robots: activeTab === 'admin' ? 'noindex, nofollow' : undefined
+      });
     }
-    // The admin console stays out of search results
-    setMeta('meta[name="robots"]', 'content', activeTab === 'admin' ? 'noindex, nofollow' : 'index, follow, max-image-preview:large', () => Object.assign(document.createElement('meta'), { name: 'robots' }));
   }, [activeTab]);
 
   // Browser back/forward buttons
   useEffect(() => {
     const handlePopState = () => {
-      setActiveTab(getTabFromPath(window.location.pathname));
-      setSelectedDomainId(null);
+      const { tab, detail } = lireAdresse(window.location.pathname);
+      setActiveTab(tab);
+      setSelectedDomainId(tab === 'news' ? null : detail);
+      setArticleId(tab === 'news' ? detail : null);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -528,6 +528,19 @@ export default function App() {
   const prevTab = currentIdx > 0 ? NAVIGATION_ORDER[currentIdx - 1] : NAVIGATION_ORDER[NAVIGATION_ORDER.length - 1];
   const nextTab = currentIdx < NAVIGATION_ORDER.length - 1 ? NAVIGATION_ORDER[currentIdx + 1] : NAVIGATION_ORDER[0];
 
+  // Menu and footer links: the section's own page, even from one of its detailed pages
+  // (« Formations » while a formation is open goes back to the list of formations)
+  const openTab = (tab: string) => {
+    const path = TAB_PATHS[tab];
+    const here = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (tab === activeTab && path && here !== path) {
+      window.history.pushState({ tab }, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { tab } }));
+      return;
+    }
+    setActiveTab(tab);
+  };
+
   const handleTabChange = (tab: string) => {
     setActiveTab(tab);
     setSelectedDomainId(null);
@@ -571,7 +584,7 @@ export default function App() {
       case 'realisations':
         return <Realisations selectedDomainId={selectedDomainId} setSelectedDomainId={setSelectedDomainId} setActiveTab={setActiveTab} projects={realisations} />;
       case 'news':
-        return <News blogPosts={blogPosts} formations={formations} />;
+        return <News blogPosts={blogPosts} formations={formations} articleId={articleId} setArticleId={setArticleId} />;
       case 'recrutement':
         return <Recrutement setActiveTab={setActiveTab} />;
       case 'partners':
@@ -580,6 +593,8 @@ export default function App() {
         return <Privacy />;
       case 'contact':
         return <Contact preselectedDomain={preselectedDomain} setPreselectedDomain={setPreselectedDomain} />;
+      case 'notfound':
+        return <NotFound setActiveTab={openTab} />;
       case 'admin':
         if (!adminUnlocked && !isAdminLoggedIn) {
           return checkingAdminKey ? null : <AdminBlocked onHome={() => handleTabChange('home')} />;
@@ -615,7 +630,7 @@ export default function App() {
       {/* Primary header navbar */}
       <Header
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={openTab}
         selectedDomainId={selectedDomainId}
         setSelectedDomainId={setSelectedDomainId}
         darkMode={darkMode}
@@ -708,7 +723,7 @@ export default function App() {
 
       {/* Standard corporate corporate footer */}
       <Footer 
-        setActiveTab={setActiveTab} 
+        setActiveTab={openTab} 
         setSelectedDomainId={setSelectedDomainId}
         isAdminLoggedIn={isAdminLoggedIn}
         onOpenAdminLogin={() => setIsAdminLoginModalOpen(true)}

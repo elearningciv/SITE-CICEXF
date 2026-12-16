@@ -14,6 +14,12 @@ Le propriétaire veut que chaque travail sur le site soit publié directement, s
 - `metaWebhook` (Facebook, Instagram) est désactivé dans `functions/index.js` (ligne en commentaire) tant que ses codes META_* ne sont pas enregistrés : sans eux, tout déploiement de fonctions échoue.
 - Une session dans le cloud n'a ni accès Firebase ni accès aux secrets GitHub.
 
+## Référencement (Google)
+
+- Le build écrit une page HTML lisible sans JavaScript pour chaque page, formation, pôle, réalisation, article et offre (`scripts/prerender.ts`, contenu lu depuis `siteContent?content`, sans lecture Firestore), plus `404.html`, `sitemap.xml` et `robots.txt`. `public/.htaccess` les sert (`/formations/<slug>` → `_pages/formations/<slug>.html`, `/recrutement?offre=<id>` → `_pages/recrutement/<id>.html`) et répond 404 aux adresses inconnues.
+- Ce qui est ajouté dans l'administration n'a sa page pour Google qu'au push suivant sur `main` (Hostinger reconstruit). D'ici là, l'adresse ouvre la page de la rubrique, puis l'application affiche l'élément.
+- Titres et descriptions des pages : `src/seo.ts`. Adresse, titre et description des fiches : `usePageDetail` (`src/lib/pageSeo.ts`).
+
 ## Communication
 
 Le propriétaire écrit en français, souvent depuis son téléphone. Répondre en français, en phrases courtes et simples, sans longues explications.

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Mail, Phone, MapPin, Facebook, Linkedin, Youtube, ArrowUp, Send, CheckCircle, Key } from 'lucide-react';
+import { Mail, Phone, MapPin, Facebook, ArrowUp, Send, CheckCircle, Key } from 'lucide-react';
 import { trackSubscription } from '../lib/tracker';
+import { TAB_PATHS } from '../seo';
+import { lienInterne } from '../lib/pageSeo';
 
 interface FooterProps {
   setActiveTab: (tab: string) => void;
@@ -85,34 +87,34 @@ export default function Footer({
             </h4>
             <ul className="space-y-1.5 text-xs font-medium text-white">
               <li>
-                <button onClick={() => handleLinkClick('home')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                <a href={TAB_PATHS.home} onClick={lienInterne(() => handleLinkClick('home'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Accueil
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleLinkClick('formations')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                <a href={TAB_PATHS.formations} onClick={lienInterne(() => handleLinkClick('formations'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Nos Formations
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleLinkClick('realisations')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                <a href={TAB_PATHS.realisations} onClick={lienInterne(() => handleLinkClick('realisations'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Nos Réalisations
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleLinkClick('news')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                <a href={TAB_PATHS.news} onClick={lienInterne(() => handleLinkClick('news'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Actualités &amp; Publications
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleLinkClick('recrutement')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                <a href={TAB_PATHS.recrutement} onClick={lienInterne(() => handleLinkClick('recrutement'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Recrutement
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleLinkClick('partners')} className="text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
+                <a href={TAB_PATHS.partners} onClick={lienInterne(() => handleLinkClick('partners'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Espace Partenaires
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -190,24 +192,6 @@ export default function Footer({
                 title="Suivez CICEXF sur Facebook"
               >
                 <Facebook className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href="https://linkedin.com"
-                target="_blank"
-                rel="noreferrer"
-                className="w-7 h-7 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white hover:text-[#8A2E1C] flex items-center justify-center shadow-xs transition-all duration-200"
-                title="Suivez CICEXF sur LinkedIn"
-              >
-                <Linkedin className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href="https://youtube.com"
-                target="_blank"
-                rel="noreferrer"
-                className="w-7 h-7 rounded-full bg-white/15 border border-white/25 text-white hover:bg-red-600 hover:text-white flex items-center justify-center shadow-xs transition-all duration-200"
-                title="Abonnez-vous à notre chaîne YouTube"
-              >
-                <Youtube className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>

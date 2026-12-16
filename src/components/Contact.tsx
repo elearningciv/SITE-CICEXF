@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Phone, MapPin, Facebook, Linkedin, Youtube, Send, MessageSquare, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Mail, Phone, MapPin, Facebook, Send, MessageSquare, ShieldCheck, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
 import { trackSubscription } from '../lib/tracker';
 import { saveProspect } from '../lib/prospects';
+import { CABINET_INFO } from '../data';
 
 interface ContactProps {
   preselectedDomain: string; // Preselected category ('Formation', 'Consultance', 'Expertise', etc.)
@@ -90,7 +91,7 @@ export default function Contact({ preselectedDomain, setPreselectedDomain }: Con
             <span className="text-brand-emerald">Contact</span>
           </nav>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Contactez Notre Secrétariat Technique
+            Contact et devis : CICEXF, Cocody Palmeraie, Abidjan
           </h1>
           <div className="w-16 h-1 bg-brand-emerald mt-2 rounded-full"></div>
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 max-w-2xl font-semibold uppercase tracking-widest">
@@ -118,8 +119,16 @@ export default function Contact({ preselectedDomain, setPreselectedDomain }: Con
                   <div>
                     <h4 className="font-bold text-slate-800 dark:text-slate-200">Adresse du Siège :</h4>
                     <p className="text-slate-600 dark:text-slate-300 mt-1">
-                      Cocody Palmeraie, Rue de la Clinique, Immeuble Prestige, 3ème étage, Abidjan, Côte d'Ivoire
+                      Rue de la Clinique, Cocody Palmeraie, Immeuble Prestige, 3e étage, Abidjan, Côte d'Ivoire
                     </p>
+                    <a
+                      href="https://www.google.com/maps/search/?api=1&query=Rue+de+la+Clinique+Cocody+Palmeraie+Abidjan"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-block font-bold text-brand-emerald hover:underline"
+                    >
+                      Voir sur Google Maps
+                    </a>
                   </div>
                 </div>
 
@@ -150,6 +159,18 @@ export default function Contact({ preselectedDomain, setPreselectedDomain }: Con
                       <a href="mailto:cabinetcicexf@gmail.com" className="hover:underline font-bold break-all text-slate-800 dark:text-slate-200">cabinetcicexf@gmail.com</a>
                       <a href="mailto:elearningciv@gmail.com" className="hover:underline font-bold break-all text-slate-800 dark:text-slate-200">elearningciv@gmail.com</a>
                     </div>
+                  </div>
+                </div>
+
+                {/* Opening hours */}
+                <div className="flex items-start">
+                  <div className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-slate-800 text-amber-600 flex items-center justify-center shrink-0 mr-4">
+                    <Clock className="w-4.5 h-4.5" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-slate-800 dark:text-slate-200">Horaires d'accueil :</h4>
+                    <p className="text-slate-600 dark:text-slate-300 mt-1">{CABINET_INFO.horairesOuverture.semaine}</p>
+                    <p className="text-slate-600 dark:text-slate-300 mt-0.5">{CABINET_INFO.horairesOuverture.samedi}</p>
                   </div>
                 </div>
 
@@ -188,24 +209,6 @@ export default function Contact({ preselectedDomain, setPreselectedDomain }: Con
                   title="CICEXF sur Facebook"
                 >
                   <Facebook className="w-5 h-5" />
-                </a>
-                <a
-                  href="https://linkedin.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-850 hover:bg-brand-blue flex items-center justify-center text-slate-500 hover:text-white transition-colors"
-                  title="CICEXF sur LinkedIn"
-                >
-                  <Linkedin className="w-5 h-5" />
-                </a>
-                <a
-                  href="https://youtube.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-850 hover:bg-red-600 flex items-center justify-center text-slate-500 hover:text-white transition-colors"
-                  title="CICEXF sur YouTube"
-                >
-                  <Youtube className="w-5 h-5" />
                 </a>
               </div>
             </div>

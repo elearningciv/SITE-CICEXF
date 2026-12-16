@@ -1,5 +1,7 @@
-# Hostinger (LiteSpeed/Apache): serve the single-page app for every page URL
-# (/formations, /contact, ...) so direct links and page refreshes work.
+# Hostinger (LiteSpeed/Apache): every page has its own HTML file written by the build
+# (scripts/prerender.ts) with its title, description and text for search engines.
+# An address that does not exist answers « 404 » with the page 404.html.
+ErrorDocument 404 /404.html
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
@@ -11,13 +13,27 @@
   # Missing build files must stay real 404s (never the HTML page), otherwise an
   # outdated page loads HTML as JavaScript and stays blank
   RewriteRule ^assets/ - [L]
-  # Each page has its own HTML (title, description, canonical for search engines):
-  # /formations -> formations.html, /contact -> contact.html, ...
+  # One address per page: /formations/ -> /formations (same page, no duplicate)
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^(.+)/$ /$1 [R=301,L]
+  # Recruitment offer shared as /recrutement?offre=<id>: its own HTML when the build wrote it
+  RewriteCond %{QUERY_STRING} (^|&)offre=([A-Za-z0-9_-]+)
+  RewriteCond %{DOCUMENT_ROOT}/_pages/recrutement/%2.html -f
+  RewriteRule ^recrutement$ /_pages/recrutement/%2.html [L]
+  # Each page has its own HTML: /formations -> formations.html, /contact -> contact.html, ...
   RewriteCond %{REQUEST_FILENAME}.html -f
   RewriteRule ^([a-z-]+)$ /$1.html [L]
+  # Detailed pages: /formations/<slug>, /accompagnement/<pôle>, /realisations/<id>, /actualites/<id>
+  RewriteCond %{DOCUMENT_ROOT}/_pages/$1/$2.html -f
+  RewriteRule ^(formations|accompagnement|realisations|actualites)/([A-Za-z0-9_-]+)$ /_pages/$1/$2.html [L]
+  # Added in the administration since the last build: the section's page opens it
+  RewriteRule ^(formations|accompagnement|realisations|actualites)/[^/]+$ /$1.html [L]
+  # Administration
+  RewriteRule ^admin$ /index.html [L]
+  # Anything else that is not a file of the site does not exist
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule . /index.html [L]
+  RewriteRule ^ - [R=404,L]
 </IfModule>
 
 # The page must always be revalidated so visitors get the latest version after

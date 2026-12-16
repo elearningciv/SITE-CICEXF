@@ -174,7 +174,7 @@ export default function Home({
             <button onClick={closeWelcome} aria-label="Fermer" className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow hover:bg-white cursor-pointer">
               <X className="w-5 h-5" />
             </button>
-            <img src={heroExecutiveImg} alt="" className="h-48 w-full object-cover object-top" />
+            <img src={heroExecutiveImg} alt="Professionnelle en formation au CICEXF à Abidjan" className="h-48 w-full object-cover object-top" />
             <div className="p-7 text-center">
               <h2 id="welcome-title" className="font-display text-xl font-extrabold text-slate-900">Bienvenue au CICEXF</h2>
               <p className="mt-2 text-sm text-slate-700">
@@ -204,8 +204,9 @@ export default function Home({
           />
           <div className="relative px-4 sm:px-6 lg:absolute lg:inset-y-0 lg:left-8 lg:flex lg:items-center lg:px-0">
             <div className="-mt-20 mx-auto flex aspect-square w-[min(88vw,440px)] flex-col items-center justify-center rounded-full bg-[#002447] p-10 text-center text-white shadow-2xl ring-8 ring-white dark:ring-slate-950 sm:p-12 lg:mt-0 lg:w-[460px] animate-[popIn_.7s_ease-out]">
-              <h1 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
-                Bienvenue au<br />CICEXF
+              <p className="mt-3 text-xs font-bold uppercase tracking-[0.2em] text-amber-300">Bienvenue au CICEXF</p>
+              <h1 className="mt-2 font-display text-2xl font-extrabold leading-tight sm:text-3xl">
+                Formations certifiantes et conseil à Abidjan
               </h1>
               <p className="mt-4 text-sm leading-relaxed text-slate-100 sm:text-base">
                 Formation, expertise et conseil pour développer les compétences et la performance des organisations.
@@ -231,7 +232,7 @@ export default function Home({
           {valueCards.map(card => (
             <button key={card.title} onClick={() => goTo(card.tab)} className="group text-left cursor-pointer">
               <div className="relative aspect-[16/10] overflow-hidden rounded-xl">
-                <img src={card.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                <img src={card.image} alt={card.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
                 <div className="absolute inset-0 bg-black/45" />
                 <h3 className="absolute bottom-4 left-4 right-4 font-display text-2xl font-extrabold leading-tight text-white">
                   <span className="bg-brand-emerald box-decoration-clone px-2 leading-[1.5]">{card.title}</span>
@@ -272,7 +273,7 @@ export default function Home({
           <div className="mt-10 grid grid-cols-1 overflow-hidden rounded-xl md:grid-cols-3">
             {approachTiles.map(tile => (
               <button type="button" key={tile.title} onClick={() => setOpenMode(tile.mode)} aria-label={`${tile.title} : voir les détails`} className="group relative min-h-[380px] w-full overflow-hidden text-left cursor-pointer">
-                <img src={tile.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                <img src={tile.image} alt={tile.title} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
                 <div className="absolute inset-0 bg-slate-950/70 transition-colors duration-500 group-hover:bg-[#002447]/85" />
                 <div className="relative flex h-full flex-col p-8 text-white">
                   <h3 className="font-display text-2xl font-extrabold">{tile.title}</h3>
@@ -296,7 +297,7 @@ export default function Home({
               {formations.map(f => (
                 <article key={f.id} className="group flex h-full flex-col overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200 transition-shadow hover:shadow-lg dark:bg-slate-900 dark:ring-slate-800">
                   <button onClick={() => openFormation(f.id)} className="aspect-[16/10] overflow-hidden bg-slate-50 dark:bg-slate-800 cursor-pointer" aria-label={`Voir la formation ${f.title}`}>
-                    {f.featuredImage && <img src={f.featuredImage} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain transition-transform duration-700 group-hover:scale-105" />}
+                    {f.featuredImage && <img src={f.featuredImage} alt={f.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain transition-transform duration-700 group-hover:scale-105" />}
                   </button>
                   <div className="flex flex-1 flex-col p-4">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-brand-emerald dark:text-orange-300 line-clamp-1">{f.domain}</p>
@@ -358,7 +359,7 @@ export default function Home({
               {currentDomains.map(d => (
                 <button key={d.id} onClick={() => openDomain(d.id)} className="group flex h-full w-full flex-col overflow-hidden rounded-xl bg-white text-left shadow-sm ring-1 ring-slate-200 transition-all hover:-translate-y-1 hover:shadow-lg dark:bg-slate-950 dark:ring-slate-800 cursor-pointer" aria-label={`Voir le domaine : ${d.title}`}>
                   <span className="block aspect-[4/3] overflow-hidden bg-slate-200 dark:bg-slate-800">
-                    <img src={getDomainImage(d)} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                    <img src={getDomainImage(d)} alt={d.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
                   </span>
                   <span className="flex flex-1 flex-col p-5">
                     <span className="font-display text-base font-bold leading-snug text-slate-900 dark:text-white">{d.title}</span>

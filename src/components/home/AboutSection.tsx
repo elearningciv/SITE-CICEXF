@@ -21,7 +21,8 @@ function useInView<T extends Element>(threshold = 0.25) {
 
 /** Number that counts up from 0 once `start` becomes true. */
 function CountUp({ to, start, suffix = '', prefix = '' }: { to: number; start: boolean; suffix?: string; prefix?: string }) {
-  const [value, setValue] = useState(0);
+  // Real figure until the visitor reaches it (search engines see it), then counted from 0
+  const [value, setValue] = useState(to);
   useEffect(() => {
     if (!start) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setValue(to); return; }

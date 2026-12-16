@@ -7,14 +7,47 @@ import { ViewCatalogueButton } from './CatalogueActions';
 import ArticleContent from './ArticleContent';
 import CatalogueActions from './CatalogueActions';
 import { useCatalogueMeta } from '../lib/catalogue';
+import { cheminArticle, cheminFormation, formationDeLArticle, texteSimple, titreCourt } from '../lib/seoText';
+import { usePageDetail } from '../lib/pageSeo';
+import { SEO_PAGES } from '../seo';
+
+const SEO_ACTUALITES = { chemin: SEO_PAGES.news.path, titre: SEO_PAGES.news.title, description: SEO_PAGES.news.description };
 
 interface NewsProps {
   blogPosts?: BlogPost[];
   formations?: Formation[];
+  /** Article of the address (/actualites/<article>) */
+  articleId?: string | null;
+  setArticleId?: (id: string | null) => void;
 }
 
-export default function News({ blogPosts = BLOG_POSTS, formations = [] }: NewsProps) {
-  const [selectedArticle, setSelectedArticle] = useState<BlogPost | null>(null);
+export default function News({ blogPosts = BLOG_POSTS, formations = [], articleId = null, setArticleId }: NewsProps) {
+  const trouverArticle = (cle: string | null) => (cle ? blogPosts.find(p => p.id === cle || p.slug === cle) || null : null);
+  const [selectedArticle, setSelectedArticle] = useState<BlogPost | null>(() => trouverArticle(articleId));
+
+  // The article of the address opens as soon as the articles are known
+  React.useEffect(() => {
+    if (!articleId || selectedArticle) return;
+    const found = trouverArticle(articleId);
+    if (found) setSelectedArticle(found);
+  }, [articleId, blogPosts]);
+
+  // Back and forward buttons between the list and an article
+  React.useEffect(() => {
+    const suivre = () => {
+      const m = /^\/actualites\/([^/]+)\/?$/.exec(window.location.pathname);
+      if (!m) {
+        if (/^\/actualites\/?$/.test(window.location.pathname)) setSelectedArticle(null);
+        return;
+      }
+      let cle = m[1];
+      try { cle = decodeURIComponent(cle); } catch { /* kept as is */ }
+      const found = trouverArticle(cle);
+      if (found) setSelectedArticle(found);
+    };
+    window.addEventListener('popstate', suivre);
+    return () => window.removeEventListener('popstate', suivre);
+  }, [blogPosts]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('Tous');
   const { meta: catalogueMeta } = useCatalogueMeta();
@@ -41,6 +74,17 @@ export default function News({ blogPosts = BLOG_POSTS, formations = [] }: NewsPr
     return () => window.removeEventListener('select-article', handleSelectArticleEvent);
   }, [blogPosts]);
 
+  // Each article has its own address; an article that announces a formation repeats its description,
+  // so its reference address (canonical) is the formation's page
+  const formationAnnoncee = selectedArticle ? formationDeLArticle(selectedArticle, formations) || linkedFormation : undefined;
+  usePageDetail(selectedArticle ? {
+    chemin: cheminArticle(selectedArticle),
+    titre: titreCourt(selectedArticle.title),
+    description: texteSimple(selectedArticle.excerpt || selectedArticle.content, 158) || SEO_ACTUALITES.description,
+    canonique: formationAnnoncee ? cheminFormation(formationAnnoncee) : undefined,
+    image: selectedArticle.imageUrl
+  } : null, SEO_ACTUALITES);
+
   // Lead capture state
   const [leadName, setLeadName] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
@@ -61,11 +105,13 @@ export default function News({ blogPosts = BLOG_POSTS, formations = [] }: NewsPr
 
   const handleOpenArticle = (post: BlogPost) => {
     setSelectedArticle(post);
+    setArticleId?.(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCloseArticle = () => {
     setSelectedArticle(null);
+    setArticleId?.(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -297,6 +343,9 @@ export default function News({ blogPosts = BLOG_POSTS, formations = [] }: NewsPr
         ) : (
           /* ------------------ VIEW 2: FILTERABLE LIST & SEARCH ------------------ */
           <div className="space-y-6 animate-in fade-in duration-200">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              Actualités, sessions et articles
+            </h1>
             {/* Search and Category Filtering Tools */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
               {/* text search input bar */}
@@ -366,7 +415,18 @@ export default function News({ blogPosts = BLOG_POSTS, formations = [] }: NewsPr
                       </p>
 
                       <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-[11px] font-bold">
-                        <span className="text-brand-blue dark:text-brand-emerald-light group-hover:underline">Lire l'article entier →</span>
+                        <a
+                          href={cheminArticle(post)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                            e.preventDefault();
+                            handleOpenArticle(post);
+                          }}
+                          className="text-brand-blue dark:text-brand-emerald-light group-hover:underline"
+                        >
+                          Lire l'article entier →
+                        </a>
                         {post.guidePdfUrl && (
                           <span className="text-slate-600 dark:text-slate-300 flex items-center text-xs"><Download className="w-3.5 h-3.5 mr-1" /> PDF inclus</span>
                         )}

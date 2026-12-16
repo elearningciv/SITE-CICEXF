@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Menu, X, ChevronDown, Search, Sun, Moon, Sparkles, BookOpen, MapPin, Globe, Phone, Mail, GraduationCap, Layers, Award, ChevronLeft, ChevronRight, Lock, Play, Pause, ArrowRight, Bot } from 'lucide-react';
 import { DOMAINS_INTERVENTION, FORMATIONS, BLOG_POSTS } from '../data';
 import { Formation, DomainIntervention, BlogPost } from '../types';
+import { TAB_PATHS } from '../seo';
+import { lienInterne } from '../lib/pageSeo';
+import { cheminPole } from '../lib/seoText';
 
 interface HeaderProps {
   activeTab: string;
@@ -371,17 +374,17 @@ export default function Header({
 
               {/* Navigation principale de la bande - Sans overflow-hidden pour que Accueil et Qui sommes-nous restent toujours 100% visibles */}
               <nav id="desktop-nav" className="flex items-center space-x-1 lg:space-x-1.5 xl:space-x-1 shrink-0 ml-auto">
-                <button
+                <a href={TAB_PATHS.home}
                   id="nav-home"
-                  onClick={() => handleNavClick('home')}
-                  className={`px-2 lg:px-2.5 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10.5px] lg:text-[11px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 whitespace-nowrap ${
+                  onClick={lienInterne(() => handleNavClick('home'))}
+                  className={`inline-block px-2 lg:px-2.5 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10.5px] lg:text-[11px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 whitespace-nowrap ${
                     activeTab === 'home'
                       ? 'bg-white text-brand-blue-dark shadow-md scale-105 font-black'
                       : 'text-white/90 hover:bg-white/10 hover:text-white hover:scale-105 active:scale-95'
                   }`}
                 >
                   Accueil
-                </button>
+                </a>
 
                 {/* Accompagnement, with the list of domains in its dropdown */}
                 <div
@@ -390,9 +393,9 @@ export default function Header({
                   onMouseLeave={() => setClosedMenu(null)}
                   onClickCapture={() => closeMenuAfterChoice("acc")}
                 >
-                  <button
+                  <a href={TAB_PATHS.accompagnements}
                     id="nav-accompagnements"
-                    onClick={() => handleNavClick('accompagnements')}
+                    onClick={lienInterne(() => handleNavClick('accompagnements'))}
                     aria-haspopup="true"
                     className={`px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 flex items-center space-x-1 ${
                       activeTab === 'accompagnements'
@@ -402,25 +405,25 @@ export default function Header({
                   >
                     <span>Accompagnement</span>
                     <ChevronDown className="w-3 h-3 transition-transform group-hover/acc:rotate-180" />
-                  </button>
+                  </a>
                   <div className="invisible opacity-0 group-hover/acc:visible group-hover/acc:opacity-100 group-focus-within/acc:visible group-focus-within/acc:opacity-100 transition-all duration-200 absolute left-0 top-full pt-2 z-50" style={closedMenu === "acc" ? { visibility: "hidden", opacity: 0, transition: "none" } : undefined}>
                     <div className="nav-dd w-80 max-h-[70vh] overflow-y-auto rounded-xl bg-white dark:bg-[#020817] shadow-xl ring-1 ring-slate-200 dark:ring-white/10 p-2">
                       <p className="px-3 pt-1 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nos domaines d'intervention</p>
                       {domains.map(d => (
-                        <button
+                        <a href={cheminPole({ id: d.id })}
                           key={d.id}
-                          onClick={() => openDomain(d.id)}
-                          className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'accompagnements' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
+                          onClick={lienInterne(() => openDomain(d.id))}
+                          className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'accompagnements' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
                         >
                           {d.title}
-                        </button>
+                        </a>
                       ))}
-                      <button
-                        onClick={() => handleNavClick('accompagnements')}
-                        className="mt-1 w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-brand-emerald dark:text-orange-300 border-t border-slate-100 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+                      <a href={TAB_PATHS.accompagnements}
+                        onClick={lienInterne(() => handleNavClick('accompagnements'))}
+                        className="block mt-1 w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-brand-emerald dark:text-orange-300 border-t border-slate-100 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
                       >
                         Voir tous les accompagnements →
-                      </button>
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -432,9 +435,9 @@ export default function Header({
                   onMouseLeave={() => setClosedMenu(null)}
                   onClickCapture={() => closeMenuAfterChoice("form")}
                 >
-                  <button
+                  <a href={TAB_PATHS.formations}
                     id="nav-formations"
-                    onClick={() => handleNavClick('formations')}
+                    onClick={lienInterne(() => handleNavClick('formations'))}
                     aria-haspopup="true"
                     className={`px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 flex items-center space-x-1 ${
                       activeTab === 'formations'
@@ -444,31 +447,31 @@ export default function Header({
                   >
                     <span>Formations</span>
                     <ChevronDown className="w-3 h-3 transition-transform group-hover/form:rotate-180" />
-                  </button>
+                  </a>
                   <div className="invisible opacity-0 group-hover/form:visible group-hover/form:opacity-100 group-focus-within/form:visible group-focus-within/form:opacity-100 transition-all duration-200 absolute left-0 top-full pt-2 z-50" style={closedMenu === "form" ? { visibility: "hidden", opacity: 0, transition: "none" } : undefined}>
                     <div className="nav-dd w-80 max-h-[70vh] overflow-y-auto rounded-xl bg-white dark:bg-[#020817] shadow-xl ring-1 ring-slate-200 dark:ring-white/10 p-2">
-                      <button
-                        onClick={() => openFormationsView('subtab-certifications')}
-                        className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-brand-emerald dark:text-orange-300 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+                      <a href={TAB_PATHS.formations}
+                        onClick={lienInterne(() => openFormationsView('subtab-certifications'))}
+                        className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-brand-emerald dark:text-orange-300 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
                       >
                         Formations certifiantes
-                      </button>
+                      </a>
                       <p className="px-3 pt-2 pb-2 border-t border-slate-100 dark:border-white/10 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Domaines de formation</p>
                       {domains.map(d => (
-                        <button
+                        <a href={TAB_PATHS.formations}
                           key={d.id}
-                          onClick={() => openFormationsView(d.id)}
-                          className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'formations' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
+                          onClick={lienInterne(() => openFormationsView(d.id))}
+                          className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'formations' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
                         >
                           {d.title}
-                        </button>
+                        </a>
                       ))}
-                      <button
-                        onClick={() => openFormationsView('subtab-axes')}
-                        className="mt-1 w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-brand-emerald dark:text-orange-300 border-t border-slate-100 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+                      <a href={TAB_PATHS.formations}
+                        onClick={lienInterne(() => openFormationsView('subtab-axes'))}
+                        className="block mt-1 w-full text-left px-3 py-2.5 rounded-lg text-sm font-bold text-brand-emerald dark:text-orange-300 border-t border-slate-100 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
                       >
                         Tous les axes de formation →
-                      </button>
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -480,9 +483,9 @@ export default function Header({
                   onMouseLeave={() => setClosedMenu(null)}
                   onClickCapture={() => closeMenuAfterChoice("news")}
                 >
-                  <button
+                  <a href={TAB_PATHS.news}
                     id="nav-news"
-                    onClick={() => handleNavClick('news')}
+                    onClick={lienInterne(() => handleNavClick('news'))}
                     aria-haspopup="true"
                     className={`px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 flex items-center space-x-1 ${
                       activeTab === 'news' || activeTab === 'realisations' || activeTab === 'recrutement'
@@ -492,68 +495,68 @@ export default function Header({
                   >
                     <span>Actualités</span>
                     <ChevronDown className="w-3 h-3 transition-transform group-hover/news:rotate-180" />
-                  </button>
+                  </a>
                   <div className="invisible opacity-0 group-hover/news:visible group-hover/news:opacity-100 group-focus-within/news:visible group-focus-within/news:opacity-100 transition-all duration-200 absolute left-1/2 -translate-x-1/2 top-full pt-2 z-50" style={closedMenu === "news" ? { visibility: "hidden", opacity: 0, transition: "none" } : undefined}>
                     <div className="nav-dd w-56 rounded-xl bg-white dark:bg-[#020817] shadow-xl ring-1 ring-slate-200 dark:ring-white/10 p-2">
-                      <button
-                        onClick={() => handleNavClick('news')}
-                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'news' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
+                      <a href={TAB_PATHS.news}
+                        onClick={lienInterne(() => handleNavClick('news'))}
+                        className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'news' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
                       >
                         Actualités & publications
-                      </button>
-                      <button
+                      </a>
+                      <a href={TAB_PATHS.realisations}
                         id="nav-realisations"
-                        onClick={() => handleNavClick('realisations')}
-                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'realisations' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
+                        onClick={lienInterne(() => handleNavClick('realisations'))}
+                        className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'realisations' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
                       >
                         Nos réalisations
-                      </button>
-                      <button
+                      </a>
+                      <a href={TAB_PATHS.recrutement}
                         id="nav-recrutement"
-                        onClick={() => handleNavClick('recrutement')}
-                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'recrutement' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
+                        onClick={lienInterne(() => handleNavClick('recrutement'))}
+                        className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold cursor-pointer ${activeTab === 'recrutement' ? 'bg-slate-100 dark:bg-white/10 text-brand-emerald' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'}`}
                       >
                         Recrutement
-                      </button>
+                      </a>
                     </div>
                   </div>
                 </div>
 
-                <button
+                <a href={TAB_PATHS.elearning}
                   id="nav-elearning"
-                  onClick={() => handleNavClick('elearning')}
-                  className={`px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 ${
+                  onClick={lienInterne(() => handleNavClick('elearning'))}
+                  className={`inline-block px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 ${
                     activeTab === 'elearning'
                       ? 'bg-white text-brand-blue-dark shadow-md scale-105 font-black'
                       : 'text-white/90 hover:bg-white/10 hover:text-white hover:scale-105 active:scale-95'
                   }`}
                 >
                   E-learning
-                </button>
+                </a>
 
-                <button
+                <a href={TAB_PATHS.catalogue}
                   id="nav-catalogue"
-                  onClick={() => handleNavClick('catalogue')}
-                  className={`px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 ${
+                  onClick={lienInterne(() => handleNavClick('catalogue'))}
+                  className={`inline-block px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 ${
                     activeTab === 'catalogue'
                       ? 'bg-white text-brand-blue-dark shadow-md scale-105 font-black'
                       : 'text-white/90 hover:bg-white/10 hover:text-white hover:scale-105 active:scale-95'
                   }`}
                 >
                   Catalogue
-                </button>
+                </a>
 
-                <button
+                <a href={TAB_PATHS.contact}
                   id="nav-contact"
-                  onClick={() => handleNavClick('contact')}
-                  className={`px-2 lg:px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 ${
+                  onClick={lienInterne(() => handleNavClick('contact'))}
+                  className={`inline-block px-2 lg:px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 ${
                     activeTab === 'contact'
                       ? 'bg-white text-brand-blue-dark shadow-md scale-105 font-black'
                       : 'bg-brand-emerald text-white hover:bg-brand-emerald-light hover:scale-105 active:scale-95'
                   }`}
                 >
                   Contact
-                </button>
+                </a>
 
                 {/* Admin Tab - Visible uniquement pour les administrateurs connectés (elearningciv@gmail.com et cabinetcicexf@gmail.com) */}
                 {isAdminLoggedIn && (
@@ -660,12 +663,12 @@ export default function Header({
                 <span>Email</span>
               </a>
             </div>
-            <button
-              onClick={() => handleNavClick('home')}
+            <a href={TAB_PATHS.home}
+              onClick={lienInterne(() => handleNavClick('home'))}
               className={`block w-full text-left px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'home' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}
             >
               Accueil
-            </button>
+            </a>
             <button
               onClick={() => setMobileGroup(g => (g === 'acc' ? null : 'acc'))}
               aria-expanded={mobileGroup === 'acc'}
@@ -676,9 +679,9 @@ export default function Header({
             </button>
             {mobileGroup === 'acc' && (
               <div className="nav-dd-m">
-                <button onClick={() => handleNavClick('accompagnements')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'accompagnements' && !selectedDomainId ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Tous les accompagnements</button>
+                <a href={TAB_PATHS.accompagnements} onClick={lienInterne(() => handleNavClick('accompagnements'))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'accompagnements' && !selectedDomainId ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Tous les accompagnements</a>
                 {domains.map(d => (
-                  <button key={d.id} onClick={() => openDomain(d.id)} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'accompagnements' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>{d.title}</button>
+                  <a href={cheminPole({ id: d.id })} key={d.id} onClick={lienInterne(() => openDomain(d.id))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'accompagnements' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>{d.title}</a>
                 ))}
               </div>
             )}
@@ -693,11 +696,11 @@ export default function Header({
             </button>
             {mobileGroup === 'form' && (
               <div className="nav-dd-m">
-                <button onClick={() => openFormationsView('subtab-certifications')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${false ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Formations certifiantes</button>
+                <a href={TAB_PATHS.formations} onClick={lienInterne(() => openFormationsView('subtab-certifications'))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${false ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Formations certifiantes</a>
                 {domains.map(d => (
-                  <button key={d.id} onClick={() => openFormationsView(d.id)} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'formations' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>{d.title}</button>
+                  <a href={TAB_PATHS.formations} key={d.id} onClick={lienInterne(() => openFormationsView(d.id))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'formations' && selectedDomainId === d.id ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>{d.title}</a>
                 ))}
-                <button onClick={() => openFormationsView('subtab-axes')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${false ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Tous les axes de formation</button>
+                <a href={TAB_PATHS.formations} onClick={lienInterne(() => openFormationsView('subtab-axes'))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${false ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Tous les axes de formation</a>
               </div>
             )}
 
@@ -711,29 +714,29 @@ export default function Header({
             </button>
             {mobileGroup === 'news' && (
               <div className="nav-dd-m">
-                <button onClick={() => handleNavClick('news')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'news' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Actualités & publications</button>
-                <button onClick={() => handleNavClick('realisations')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'realisations' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Nos réalisations</button>
-                <button onClick={() => handleNavClick('recrutement')} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'recrutement' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Recrutement</button>
+                <a href={TAB_PATHS.news} onClick={lienInterne(() => handleNavClick('news'))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'news' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Actualités & publications</a>
+                <a href={TAB_PATHS.realisations} onClick={lienInterne(() => handleNavClick('realisations'))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'realisations' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Nos réalisations</a>
+                <a href={TAB_PATHS.recrutement} onClick={lienInterne(() => handleNavClick('recrutement'))} className={`block w-full text-left pl-8 pr-4 py-2 rounded-lg text-sm font-semibold ${activeTab === 'recrutement' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}>Recrutement</a>
               </div>
             )}
-            <button
-              onClick={() => handleNavClick('elearning')}
+            <a href={TAB_PATHS.elearning}
+              onClick={lienInterne(() => handleNavClick('elearning'))}
               className={`block w-full text-left px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'elearning' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}
             >
               E-learning <span className="ml-1 text-[10px] font-black uppercase text-brand-emerald">gratuit</span>
-            </button>
-            <button
-              onClick={() => handleNavClick('catalogue')}
+            </a>
+            <a href={TAB_PATHS.catalogue}
+              onClick={lienInterne(() => handleNavClick('catalogue'))}
               className={`block w-full text-left px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'catalogue' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}
             >
               Catalogue
-            </button>
-            <button
-              onClick={() => handleNavClick('contact')}
+            </a>
+            <a href={TAB_PATHS.contact}
+              onClick={lienInterne(() => handleNavClick('contact'))}
               className="block w-full text-center py-2.5 rounded-lg text-sm font-bold text-white bg-brand-blue"
             >
               Contactez-nous
-            </button>
+            </a>
 
             {/* Mobile Admin Nav Button - Visible uniquement pour les administrateurs connectés (elearningciv@gmail.com et cabinetcicexf@gmail.com) */}
             {isAdminLoggedIn && (

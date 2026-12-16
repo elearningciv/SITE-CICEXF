@@ -7,6 +7,11 @@ import { PROJECTS } from '../data';
 import { useTestimonials } from '../lib/testimonials';
 import { Project } from '../types';
 import Carousel from './home/Carousel';
+import { cheminRealisation, texteSimple, titreCourt } from '../lib/seoText';
+import { usePageDetail } from '../lib/pageSeo';
+import { SEO_PAGES } from '../seo';
+
+const SEO_REALISATIONS = { chemin: SEO_PAGES.realisations.path, titre: SEO_PAGES.realisations.title, description: SEO_PAGES.realisations.description };
 
 interface RealisationsProps {
   selectedDomainId?: string | null;
@@ -51,7 +56,8 @@ function useInView<T extends Element>() {
 }
 
 function CountUp({ to, start, prefix = '', suffix = '' }: { to: number; start: boolean; prefix?: string; suffix?: string }) {
-  const [v, setV] = useState(0);
+  // Real figure until the visitor reaches it (search engines see it), then counted from 0
+  const [v, setV] = useState(to);
   useEffect(() => {
     if (!start) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setV(to); return; }
@@ -123,6 +129,27 @@ export default function Realisations({ selectedDomainId, setSelectedDomainId, pr
     if (setSelectedDomainId) setSelectedDomainId(null);
   };
 
+  // Each case study has its own address (/realisations/<étude>), title and description
+  usePageDetail(openProject ? {
+    chemin: cheminRealisation(openProject),
+    titre: titreCourt(openProject.title),
+    description: texteSimple(`Étude de cas du CICEXF${openProject.client ? ` pour ${openProject.client}` : ''} : ${openProject.description || ''}`, 158),
+    image: openProject.imageUrl
+  } : null, SEO_REALISATIONS);
+
+  // Back and forward buttons between the list and a case study
+  useEffect(() => {
+    const suivre = () => {
+      const m = /^\/realisations\/([^/]+)\/?$/.exec(window.location.pathname);
+      if (!m) { setOpenId(null); return; }
+      let cle = m[1];
+      try { cle = decodeURIComponent(cle); } catch { /* kept as is */ }
+      if (allProjects.some(p => p.id === cle)) setOpenId(cle);
+    };
+    window.addEventListener('popstate', suivre);
+    return () => window.removeEventListener('popstate', suivre);
+  }, [allProjects]);
+
   useEffect(() => {
     if (!openProject && lightbox === null) return;
     const onKey = (e: KeyboardEvent) => {
@@ -148,7 +175,7 @@ export default function Realisations({ selectedDomainId, setSelectedDomainId, pr
         <img src="https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1600&q=70" alt="" referrerPolicy="no-referrer" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-20" />
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
           <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-sm text-slate-200">
-            <button onClick={() => goTo('news')} className="hover:text-white hover:underline cursor-pointer">Actualités</button>
+            <a href="/" onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); goTo('home'); }} className="hover:text-white hover:underline cursor-pointer">Accueil</a>
             <ChevronRight className="w-4 h-4" />
             <span className="font-semibold text-white">Nos réalisations</span>
           </nav>
@@ -243,9 +270,13 @@ export default function Realisations({ selectedDomainId, setSelectedDomainId, pr
                       <p className="text-xs text-slate-600 dark:text-slate-400">{p.stats[0].label}</p>
                     </div>
                   )}
-                  <button onClick={() => setOpenId(p.id)} className="mt-auto inline-flex items-center gap-1 pt-5 text-sm font-bold text-brand-emerald hover:underline dark:text-orange-300 cursor-pointer">
+                  <a
+                    href={cheminRealisation(p)}
+                    onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); setOpenId(p.id); }}
+                    className="mt-auto inline-flex items-center gap-1 pt-5 text-sm font-bold text-brand-emerald hover:underline dark:text-orange-300 cursor-pointer"
+                  >
                     Lire l'étude de cas <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                  </button>
+                  </a>
                 </div>
               </article>
             ))}

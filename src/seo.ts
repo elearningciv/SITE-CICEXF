@@ -4,6 +4,47 @@
 
 export const SITE_URL = 'https://www.cicexf.com';
 
+// Each tab gets its own URL so pages can be shared, bookmarked and indexed
+export const TAB_PATHS: Record<string, string> = {
+  home: '/',
+  about: '/qui-sommes-nous',
+  accompagnements: '/accompagnement',
+  formations: '/formations',
+  elearning: '/e-learning',
+  realisations: '/realisations',
+  news: '/actualites',
+  recrutement: '/recrutement',
+  catalogue: '/catalogue',
+  partners: '/partenaires',
+  contact: '/contact',
+  confidentialite: '/confidentialite',
+  admin: '/admin'
+};
+
+// Detailed pages have their own address: /formations/<slug>, /accompagnement/<pôle>,
+// /realisations/<étude de cas>, /actualites/<article>
+const DETAIL_SECTIONS: Record<string, string> = {
+  formations: 'formations',
+  accompagnement: 'accompagnements',
+  realisations: 'realisations',
+  actualites: 'news'
+};
+
+/** Tab and detailed page of an address; « notfound » for an address that does not exist */
+export function lireAdresse(pathname: string): { tab: string; detail: string | null } {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/index.html') return { tab: 'home', detail: null };
+  const tab = Object.keys(TAB_PATHS).find(t => TAB_PATHS[t] === clean);
+  if (tab) return { tab, detail: null };
+  const m = /^\/([a-z-]+)\/([^/]+)$/.exec(clean);
+  if (m && DETAIL_SECTIONS[m[1]]) {
+    let detail = m[2];
+    try { detail = decodeURIComponent(detail); } catch { /* address kept as is */ }
+    return { tab: DETAIL_SECTIONS[m[1]], detail };
+  }
+  return { tab: 'notfound', detail: null };
+}
+
 export interface SeoPage {
   path: string;
   title: string;
@@ -15,85 +56,85 @@ export interface SeoPage {
 export const SEO_PAGES: Record<string, SeoPage> = {
   home: {
     path: '/',
-    title: 'CICEXF | Formation, conseil et expertise à Abidjan',
-    description: "Cabinet international de consultance, d'expertise et de formation à Abidjan : formations certifiantes, accompagnement des organisations et expertise technique en Afrique de l'Ouest.",
+    title: "Formations certifiantes et conseil à Abidjan | CICEXF",
+    description: "Cabinet agréé à Abidjan : formations certifiantes en suivi-évaluation, QHSE, SIG, data et cybersécurité, conseil et expertise pour vos projets.",
     priority: 1.0,
     changefreq: 'weekly'
   },
   formations: {
     path: '/formations',
-    title: 'Formations certifiantes à Abidjan | CICEXF',
-    description: 'Formations certifiantes en présentiel, hybride et en ligne : gestion de projet, data, QHSE, finance, SIG, management. Inscriptions ouvertes, paiement en 2 ou 3 tranches.',
+    title: "Formations certifiantes à Abidjan et en ligne | CICEXF",
+    description: "Formations certifiantes à Abidjan, en ligne ou hybrides : suivi-évaluation, sauvegarde environnementale, cybersécurité, SIG. Dates, prix, inscription.",
     priority: 0.9,
     changefreq: 'weekly'
   },
   accompagnements: {
     path: '/accompagnement',
-    title: 'Accompagnement et conseil aux organisations | CICEXF',
-    description: "Conseil stratégique, ingénierie financière, QHSE, informatique, développement territorial, suivi-évaluation : le CICEXF accompagne entreprises, administrations et ONG.",
+    title: "Cabinet de conseil et d'expertise à Abidjan | CICEXF",
+    description: "Conseil stratégique, ingénierie financière, QHSE, SIG et suivi-évaluation : le CICEXF accompagne entreprises, administrations et projets.",
     priority: 0.9,
     changefreq: 'monthly'
   },
   elearning: {
     path: '/e-learning',
-    title: 'E-learning et certification au CICEXF',
-    description: "Parcours en ligne gratuits sur les thématiques du CICEXF : textes de cours, quiz, examens et certificat PDF vérifiable. Première certification : cartographie et géomatique avec QGIS.",
+    title: "Formations en ligne gratuites avec certificat | CICEXF",
+    description: "Cours en ligne gratuits avec quiz, examen et certificat PDF vérifiable. Première certification : cartographie et géomatique avec QGIS.",
     priority: 0.8,
     changefreq: 'monthly'
   },
   catalogue: {
     path: '/catalogue',
-    title: 'Catalogue des formations (PDF) | CICEXF',
-    description: 'Consultez ou téléchargez le catalogue des formations du CICEXF : programmes, durées et tarifs des formations certifiantes à Abidjan et en ligne.',
+    title: "Catalogue des formations : programmes et tarifs | CICEXF",
+    description: "Catalogue des formations du CICEXF : programmes, durées, tarifs et calendrier des sessions à Abidjan et en ligne. Téléchargement en PDF.",
     priority: 0.8,
     changefreq: 'monthly'
   },
   news: {
     path: '/actualites',
-    title: 'Actualités et nouvelles formations | CICEXF',
-    description: 'Lancements de formations, sessions ouvertes, annonces et publications du cabinet CICEXF à Abidjan.',
+    title: "Actualités, sessions et articles | CICEXF Abidjan",
+    description: "Sessions à venir, nouvelles formations et articles pratiques sur le suivi-évaluation, la QHSE, les SIG et la data, par les experts du CICEXF.",
     priority: 0.7,
     changefreq: 'weekly'
   },
   recrutement: {
     path: '/recrutement',
-    title: "Recrutement et offres d'emploi | CICEXF",
-    description: 'Offres de recrutement du CICEXF : consultez les postes ouverts, téléchargez les documents de chaque offre et déposez votre candidature en ligne.',
+    title: "Recrutement : offres d'emploi à Abidjan | CICEXF",
+    description: "Offres d'emploi et de mission au CICEXF à Abidjan : consultants, formateurs et experts. Consultez les postes ouverts et postulez en ligne.",
     priority: 0.6,
     changefreq: 'weekly'
   },
   realisations: {
     path: '/realisations',
-    title: 'Nos réalisations et références | CICEXF',
-    description: "Missions de conseil, d'expertise et de formation menées par le CICEXF pour des administrations, des entreprises et des projets de développement.",
+    title: "Nos réalisations : missions et formations | CICEXF",
+    description: "Études de cas du CICEXF : missions de conseil, de SIG et de formation pour des administrations, des bailleurs et des projets en Afrique de l'Ouest.",
     priority: 0.7,
     changefreq: 'monthly'
   },
   about: {
     path: '/qui-sommes-nous',
-    title: 'Qui sommes-nous | CICEXF Abidjan',
-    description: "Le CICEXF, cabinet d'experts, d'universitaires et de praticiens basé à Abidjan : mission, vision, valeurs et équipe de direction.",
+    title: "Qui sommes-nous : cabinet d'experts à Abidjan | CICEXF",
+    description: "Cabinet d'experts basé à Abidjan, avec des antennes au Bénin, au Togo, au Mali et au Burkina Faso : mission, équipe, agrément et valeurs.",
     priority: 0.6,
     changefreq: 'monthly'
   },
   contact: {
     path: '/contact',
-    title: 'Contact et demande de devis | CICEXF Abidjan',
-    description: "Contactez le CICEXF à Abidjan (Cocody Palmeraie) pour une inscription, une demande d'accompagnement ou un devis. Téléphone et WhatsApp : +225 07 01 97 00 65.",
+    title: "Contact et devis, Cocody Palmeraie, Abidjan | CICEXF",
+    description: "Contactez le CICEXF, Rue de la Clinique, Cocody Palmeraie, Abidjan : inscriptions, devis et formations intra-entreprise. Téléphone et WhatsApp.",
     priority: 0.8,
     changefreq: 'monthly'
   },
   confidentialite: {
     path: '/confidentialite',
-    title: 'Politique de confidentialité | CICEXF',
-    description: "Les informations collectées par le CICEXF, leur utilisation pour vos candidatures et demandes, et la sécurité de vos données.",
+    title: "Politique de confidentialité et données | CICEXF",
+    description: "Les informations collectées par le CICEXF, leur utilisation pour vos candidatures et demandes, et la sécurité de vos données personnelles.",
     priority: 0.3,
     changefreq: 'monthly'
   },
   partners: {
     path: '/partenaires',
-    title: 'Partenaires | CICEXF',
-    description: 'Partenaires institutionnels et techniques du CICEXF, et espace pour devenir formateur ou expert associé.',
+    title: "Nos partenaires et experts associés | CICEXF",
+    description: "Partenaires institutionnels et techniques du CICEXF, et appel aux formateurs et experts associés en Côte d'Ivoire et en Afrique de l'Ouest.",
     priority: 0.4,
     changefreq: 'monthly'
   }
