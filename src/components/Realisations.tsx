@@ -3,7 +3,6 @@ import {
   ArrowRight, Building2, Calendar, CheckCircle2, ChevronRight, MapPin, Quote, Search, Star, Target, X,
   ClipboardCheck, PenTool, Rocket, LineChart, Camera
 } from 'lucide-react';
-import { PROJECTS } from '../data';
 import { useTestimonials } from '../lib/testimonials';
 import { Project } from '../types';
 import Carousel from './home/Carousel';
@@ -99,7 +98,7 @@ const GALLERY = [
 
 export default function Realisations({ selectedDomainId, setSelectedDomainId, projects, setActiveTab }: RealisationsProps) {
   const allProjects = useMemo(
-    () => (projects && projects.length > 0 ? projects : PROJECTS).map(normalise),
+    () => (projects || []).map(normalise),
     [projects]
   );
   const categories = useMemo(() => ['Toutes', ...Array.from(new Set(allProjects.map(p => p.category)))], [allProjects]);
@@ -210,7 +209,7 @@ export default function Realisations({ selectedDomainId, setSelectedDomainId, pr
             <p className="text-sm font-bold uppercase tracking-[0.2em] text-brand-emerald dark:text-orange-300">Études de cas</p>
             <h2 className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">Projets de référence</h2>
           </div>
-          <label className="relative w-full lg:w-80">
+          {allProjects.length > 0 && <label className="relative w-full lg:w-80">
             <span className="sr-only">Rechercher une réalisation</span>
             <Search className="absolute left-3.5 top-1/2 w-4 h-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -220,10 +219,10 @@ export default function Realisations({ selectedDomainId, setSelectedDomainId, pr
               placeholder="Client, pays, domaine…"
               className="w-full rounded-full border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-brand-emerald dark:border-slate-700 dark:bg-slate-900 dark:text-white"
             />
-          </label>
+          </label>}
         </div>
 
-        <div role="tablist" aria-label="Filtrer par domaine" className="mt-6 flex flex-wrap gap-2">
+        {allProjects.length > 0 && <div role="tablist" aria-label="Filtrer par domaine" className="mt-6 flex flex-wrap gap-2">
           {categories.map(cat => (
             <button
               key={cat}
@@ -235,9 +234,14 @@ export default function Realisations({ selectedDomainId, setSelectedDomainId, pr
               {cat}
             </button>
           ))}
-        </div>
+        </div>}
 
-        {visibleProjects.length === 0 ? (
+        {allProjects.length === 0 ? (
+          <p className="mt-10 rounded-2xl bg-slate-50 p-8 text-center text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+            Nos études de cas seront bientôt publiées ici. Pour recevoir nos références,{' '}
+            <a href="/contact" onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); goTo('contact'); }} className="font-bold text-brand-emerald hover:underline dark:text-orange-300">contactez-nous</a>.
+          </p>
+        ) : visibleProjects.length === 0 ? (
           <p className="mt-10 rounded-2xl bg-slate-50 p-8 text-center text-slate-600 dark:bg-slate-900 dark:text-slate-400">
             Aucune réalisation ne correspond à votre recherche.
           </p>

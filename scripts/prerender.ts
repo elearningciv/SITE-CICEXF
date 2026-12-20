@@ -115,8 +115,7 @@ async function chargerContenu(): Promise<Contenu> {
   return {
     formations,
     poles,
-    // The page of case studies shows the built-in ones when none is managed in the administration
-    realisations: real.length > 0 ? real : PROJECTS,
+    realisations: real,
     articles,
     offres: ((c?.recrutement as Offre[]) || []).filter(o => o && o.id && o.titre),
     majContenu: c?.builtAt || new Date().toISOString(),
@@ -367,7 +366,7 @@ ${section('Formations du moment', cartesFormations)}`, 'Catalogue', [], majConte
   // Case studies
   ajout('realisations', 'Nos réalisations', `
 <p>Missions de conseil, d'expertise et de formation menées pour des administrations, des entreprises, des projets de développement et des bailleurs internationaux.</p>
-<ul class="pr-cartes">${c.realisations.map(p => `<li>${lien(cheminRealisation(p), p.title)}<div class="pr-info">${esc([p.client, p.location, p.year].filter(Boolean).join(' · '))}</div><p>${esc(texteSimple(p.description, 180))}</p></li>`).join('')}</ul>`, 'Réalisations', [], majContenu);
+${c.realisations.length ? '' : `<p>Nos études de cas seront bientôt publiées ici. Pour recevoir nos références, ${lien(TAB_PATHS.contact, 'contactez-nous')}.</p>`}<ul class="pr-cartes">${c.realisations.map(p => `<li>${lien(cheminRealisation(p), p.title)}<div class="pr-info">${esc([p.client, p.location, p.year].filter(Boolean).join(' · '))}</div><p>${esc(texteSimple(p.description, 180))}</p></li>`).join('')}</ul>`, 'Réalisations', [], majContenu);
 
   // News
   ajout('news', 'Actualités, sessions et articles', `

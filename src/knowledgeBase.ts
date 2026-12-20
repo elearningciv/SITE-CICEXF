@@ -548,69 +548,9 @@ export const TEAM_MEMBERS: TeamMember[] = [
 // ============================================================================
 // GRANDS PROJETS RÉALISÉS ET ÉTUDES DE CAS
 // ============================================================================
-export const PROJECTS: Project[] = [
-  {
-    id: 'p1',
-    title: "Restructuration organisationnelle et audit stratégique d'un pôle d'énergie régional",
-    category: "Audit & Stratégie",
-    client: "Ministère de l'Énergie / Banque Multilatérale de Développement",
-    location: "Afrique de l'Ouest",
-    year: 2025,
-    stats: [
-      { value: "45%", label: "De réduction des goulots d'étranglement administratifs" },
-      { value: "5 ans", label: "De feuille de route de transformation certifiée" },
-      { value: "+10 000", label: "Ménages raccordés grâce à l'efficacité gagnée" }
-    ],
-    imageUrl: "https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?auto=format&fit=crop&w=800&q=80",
-    description: "Révision de la structure interne d'une importante compagnie publique d'énergie, audit d'adéquation profils-postes de 80 cadres, et mise en place d'un système d'information de gestion intégré.",
-    challenges: ["Résistance culturelle interne", "Dispersion géographique", "Calendrier serré de bailleur"],
-    solutions: ["Comité mixte d'accompagnement du changement", "Reporting Business Intelligence en temps réel", "12 ateliers intensifs de formation des dirigeants"],
-    testimonial: {
-      text: "L'intervention de CICEXF a redonné de la clarté à nos équipes. Le plan de restructuration est appliqué avec des résultats tangibles.",
-      author: "M. Traoré A.",
-      role: "Directeur de la Modernisation Institutionnelle"
-    }
-  },
-  {
-    id: 'p2',
-    title: "Conception du SIG cadastral et Plan d'Aménagement Urbain de trois métropoles secondaires",
-    category: "Développement Territorial",
-    client: "Secrétariat Général à l'Aménagement du Territoire et à la Décentralisation",
-    location: "Côte d'Ivoire",
-    year: 2025,
-    stats: [
-      { value: "120 000 ha", label: "Cartographiés avec précision centimétrique par drone" },
-      { value: "15 agents", label: "Municipaux formés en autonomie sur QGIS" },
-      { value: "3", label: "Documents d'urbanisme réglementaires livrés et approuvés" }
-    ],
-    imageUrl: "https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&w=800&q=80",
-    description: "Numérisation complète du cadastre sur QGIS et formation des agents pour sécuriser les recettes fiscales locales.",
-    challenges: ["Absence de cartes géoréférencées", "Zones de litiges fonciers sensibles"],
-    solutions: ["Imagerie satellite combinée à des survols drone", "Audiences de concertation publique", "Don de stations de travail et académie SIG de 3 semaines"]
-  },
-  {
-    id: 'p3',
-    title: "Formation d'Excellence 'Data Analyst' pour 150 responsables Suivi-Évaluation des ONG",
-    category: "Ingénierie de Formation",
-    client: "Consortium International pour le Développement d'Infrastructures Communautaires",
-    location: "Afrique de l'Ouest",
-    year: 2024,
-    stats: [
-      { value: "150", label: "Cadres humanitaires certifiés autonomes" },
-      { value: "100%", label: "Formulaires terrain convertis du papier au mobile" },
-      { value: "+30%", label: "Gain de temps sur le reporting mensuel" }
-    ],
-    imageUrl: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=800&q=80",
-    description: "Cycle de renforcement de capacités sur-mesure de 6 semaines centré sur KoboCollect, Power Query et Power BI.",
-    challenges: ["Hétérogénéité des profils", "Connexion internet intermittente sur le terrain"],
-    solutions: ["Plateforme e-learning avec vidéos hors-ligne", "KoboCollect en mode déconnecté"],
-    testimonial: {
-      text: "Nos équipes passent moins de temps sur la saisie papier et se concentrent sur l'analyse stratégique des indicateurs.",
-      author: "Mme Sarah Dembélé",
-      role: "Coordonnatrice Suivi-Évaluation du Consortium"
-    }
-  }
-];
+// Case studies are managed in the administration only: the three example case studies of the
+// first version (deleted by the owner) were removed on 2026-12-20
+export const PROJECTS: Project[] = [];
 
 // ============================================================================
 // PUBLICATIONS DU BLOG / ARTICLES TECHNIQUES
