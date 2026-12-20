@@ -13,7 +13,9 @@
  * - _pages/formations/<slug>.html, _pages/accompagnement/<pôle>.html, _pages/realisations/<id>.html,
  *   _pages/actualites/<id>.html, _pages/recrutement/<offre>.html (served by public/.htaccess)
  * - 404.html, sitemap.xml, robots.txt
+ * - _pages/plan-du-site.json: fingerprint and date of each page of sitemap.xml, read back by the next build
  */
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { SEO_PAGES, SITE_URL, TAB_PATHS } from '../src/seo';
@@ -60,6 +62,26 @@ const dateDe = (v: any): number => {
   const t = new Date(v).getTime();
   return Number.isFinite(t) ? t : 0;
 };
+
+/** Fingerprint and last change of each page, as written by the build now online */
+type EtatPlan = Record<string, { empreinte: string; lastmod: string }>;
+const ETAT_PLAN = '_pages/plan-du-site.json';
+
+async function lireEtatPlan(): Promise<EtatPlan> {
+  if (typeof fetch !== 'function') return {};
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(`${SITE_URL}/${ETAT_PLAN}`, { signal: ctrl.signal, headers: { 'Cache-Control': 'no-cache' } });
+    if (!res.ok) return {};
+    const etat = await res.json();
+    return etat && typeof etat === 'object' && !Array.isArray(etat) ? etat : {};
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function lireContenuEnLigne(): Promise<any | null> {
   if (typeof fetch !== 'function') return null;
@@ -590,13 +612,27 @@ export async function prerender(outDir: string): Promise<void> {
     ecrites.push(p);
   }
 
-  const urls = ecrites
-    .filter(p => p.plan && !p.robots && !p.canonique)
+  // Date of last change: kept from the previous build while the page's text, title and data stay
+  // the same (search engines trust a date that only moves when the page really changes)
+  const avant = await lireEtatPlan();
+  const etat: EtatPlan = {};
+  const plan = ecrites.filter(p => p.plan && !p.robots && !p.canonique);
+  for (const p of plan) {
+    const empreinte = createHash('sha1').update([p.titre, p.description, p.corps, JSON.stringify(p.jsonLd || [])].join('\u0000')).digest('hex');
+    const precedent = avant[p.chemin];
+    const lastmod = precedent && precedent.empreinte === empreinte && /^\d{4}-\d{2}-\d{2}$/.test(precedent.lastmod)
+      ? precedent.lastmod
+      : (Object.keys(avant).length ? jour : p.plan!.lastmod);
+    etat[p.chemin] = { empreinte, lastmod };
+  }
+  fs.writeFileSync(path.join(outDir, ETAT_PLAN), JSON.stringify(etat));
+
+  const urls = plan
     .sort((a, b) => b.plan!.priority - a.plan!.priority)
-    .map(p => `  <url>\n    <loc>${esc(SITE_URL + (p.chemin === '/' ? '/' : p.chemin))}</loc>\n    <lastmod>${p.plan!.lastmod}</lastmod>\n    <changefreq>${p.plan!.changefreq}</changefreq>\n    <priority>${p.plan!.priority.toFixed(1)}</priority>\n  </url>`)
+    .map(p => `  <url>\n    <loc>${esc(SITE_URL + (p.chemin === '/' ? '/' : p.chemin))}</loc>\n    <lastmod>${etat[p.chemin].lastmod}</lastmod>\n    <changefreq>${p.plan!.changefreq}</changefreq>\n    <priority>${p.plan!.priority.toFixed(1)}</priority>\n  </url>`)
     .join('\n');
   fs.writeFileSync(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
   fs.writeFileSync(path.join(outDir, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_pages/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
-  console.log(`[prerender] ${ecrites.length} pages écrites, ${urls ? urls.split('<url>').length - 1 : 0} adresses dans sitemap.xml`);
+  console.log(`[prerender] ${ecrites.length} pages écrites, ${plan.length} adresses dans sitemap.xml (${plan.filter(p => avant[p.chemin]?.lastmod === etat[p.chemin].lastmod).length} inchangées depuis la version en ligne)`);
 }
 

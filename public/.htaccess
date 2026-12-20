@@ -9,6 +9,17 @@ ErrorDocument 404 /404.html
   # address cicexf.gestionsaas.org there permanently (same page path)
   RewriteCond %{HTTP_HOST} ^(cicexf\.com|cicexf\.gestionsaas\.org)$ [NC]
   RewriteRule ^(.*)$ https://www.cicexf.com/$1 [R=301,L]
+  # One address per page for search engines: the files themselves (/index.html, /formations.html,
+  # /_pages/formations/<slug>.html...) asked directly by a visitor or a robot go to the page's address.
+  # THE_REQUEST is the address asked by the browser: the rewrites below never trigger these rules.
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s/index\.html[\s?]
+  RewriteRule ^index\.html$ / [R=301,L]
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s/[a-z-]+\.html[\s?]
+  RewriteRule ^([a-z-]+)\.html$ /$1 [R=301,L]
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s/_pages/
+  RewriteRule ^_pages/(formations|accompagnement|realisations|actualites)/([A-Za-z0-9_-]+)\.html$ /$1/$2 [R=301,L]
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s/_pages/
+  RewriteRule ^_pages/recrutement/([A-Za-z0-9_-]+)\.html$ /recrutement?offre=$1 [R=301,L]
   RewriteRule ^index\.html$ - [L]
   # Missing build files must stay real 404s (never the HTML page), otherwise an
   # outdated page loads HTML as JavaScript and stays blank
