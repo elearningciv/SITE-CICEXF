@@ -1,19 +1,15 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  AlertCircle, ArrowRight, CalendarDays, CalendarPlus, CheckCircle2, Circle, Clock, Copy, DoorOpen, Hand, Headphones, Info, Loader2,
-  MessageCircle, Mic, MonitorUp, RefreshCw, ShieldCheck, UserCog, Users, Video, Wifi
+  AlertCircle, ArrowRight, CalendarDays, CalendarPlus, CheckCircle2, Circle, Clock, Copy, DoorOpen, Download, ExternalLink, Hand, Headphones,
+  Info, Loader2, MessageCircle, Mic, MonitorUp, RefreshCw, ShieldCheck, UserCog, Users, Video, Wifi
 } from 'lucide-react';
 import { TAB_PATHS } from '../seo';
 import { appliquerSeo, lienInterne } from '../lib/pageSeo';
 import {
-  chargerClasse, delaiAvant, entrerDansLaSalle, etatClasse, etatSeance, heureLisible, jourCourt, lienAgenda, lienClasse, lienWhatsApp,
-  invitation, MENTION_FUSEAU, OUVERTURE_AVANT_MIN, salleOuverte, seanceDuMoment, seanceLisible, seancesTriees, titreClasse,
+  chargerClasse, delaiAvant, entrerDansLaSalle, etatClasse, etatSeance, fondEcranCicexf, heureLisible, jourCourt, lienAgenda, lienClasse,
+  lienJitsi, lienWhatsApp, invitation, MENTION_FUSEAU, OUVERTURE_AVANT_MIN, salleOuverte, seanceDuMoment, seanceLisible, seancesTriees, titreClasse,
   useMaintenant, type ClassePublique, type EtatClasse
 } from '../lib/classeVirtuelle';
-import { enregistrementPossible } from '../lib/enregistreur';
-import type { RaisonSortie } from './SalleVisio';
-
-const SalleVisio = lazy(() => import('./SalleVisio'));
 
 const majuscule = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const CLE_NOM = 'cicexf_nom_visio';
@@ -30,7 +26,7 @@ function lireSelection() {
 
 /**
  * Page de la classe virtuelle : elle ne s'ouvre qu'avec le lien envoyé par le CICEXF (pas d'onglet
- * dans le menu, page hors des résultats de recherche). La visio se déroule dans le site.
+ * dans le menu, page hors des résultats de recherche). La visio s'ouvre dans un nouvel onglet (Jitsi Meet).
  */
 export default function ClasseVirtuelle({ setActiveTab }: { setActiveTab: (tab: string) => void }) {
   const [{ id, cle }] = useState(lireSelection);
@@ -39,7 +35,7 @@ export default function ClasseVirtuelle({ setActiveTab }: { setActiveTab: (tab: 
     | { t: 'chargement' }
     | { t: 'introuvable' }
     | { t: 'erreur' }
-    | { t: 'ok'; classe: ClassePublique; animateur: boolean; configure: boolean; decalage: number }
+    | { t: 'ok'; classe: ClassePublique; animateur: boolean; decalage: number }
   >({ t: 'chargement' });
 
   useEffect(() => {
@@ -47,7 +43,7 @@ export default function ClasseVirtuelle({ setActiveTab }: { setActiveTab: (tab: 
     let actif = true;
     setEtat({ t: 'chargement' });
     chargerClasse(id, cle)
-      .then(r => actif && setEtat({ t: 'ok', classe: r.classe, animateur: r.animateur, configure: r.configure, decalage: (r.maintenant || Date.now()) - Date.now() }))
+      .then(r => actif && setEtat({ t: 'ok', classe: r.classe, animateur: r.animateur, decalage: (r.maintenant || Date.now()) - Date.now() }))
       .catch(e => actif && setEtat({ t: (e as { status?: number }).status === 404 ? 'introuvable' : 'erreur' }));
     return () => { actif = false; };
   }, [id, cle, essai]);
@@ -74,7 +70,7 @@ export default function ClasseVirtuelle({ setActiveTab }: { setActiveTab: (tab: 
             <div className="h-64 animate-pulse rounded-2xl bg-white ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800" />
           </div>
         ) : etat.t === 'ok' ? (
-          <DetailClasse classe={etat.classe} animateur={etat.animateur} cle={cle} configure={etat.configure} decalage={etat.decalage} />
+          <DetailClasse classe={etat.classe} animateur={etat.animateur} cle={cle} decalage={etat.decalage} />
         ) : (
           <div className={`${carte} mx-auto max-w-xl p-8 text-center`}>
             <AlertCircle className="mx-auto h-10 w-10 text-amber-600" />
@@ -152,31 +148,21 @@ function BadgeEtat({ etat }: { etat: EtatClasse }) {
   );
 }
 
-const SORTIES: Record<RaisonSortie, { titre: string; texte: string; revenir: boolean }> = {
-  quitte: { titre: 'Vous avez quitté la classe', texte: 'Vous pouvez y revenir tant que la séance dure.', revenir: true },
-  retire: { titre: 'Vous avez été retiré de la classe', texte: "Un animateur vous a retiré de la visio. En cas d'erreur, contactez le formateur.", revenir: false },
-  termine: { titre: 'La classe est terminée', texte: "L'animateur a terminé la séance pour tout le monde. Merci de votre participation.", revenir: false },
-  fin: { titre: 'La séance est terminée', texte: "L'heure de fin de la séance est passée. Merci de votre participation.", revenir: false },
-  erreur: { titre: 'La connexion a échoué', texte: 'Réessayez. Si le problème continue, envoyez une capture de ce message au CICEXF.', revenir: true },
-  navigateur: { titre: 'Navigateur non compatible', texte: 'Ouvrez le lien dans Chrome, Edge, Firefox ou Safari à jour (sur téléphone : Chrome ou Safari).', revenir: false }
-};
-
-function DetailClasse({ classe, animateur, cle, configure, decalage }: {
-  classe: ClassePublique; animateur: boolean; cle: string | null; configure: boolean; decalage: number;
+function DetailClasse({ classe, animateur, cle, decalage }: {
+  classe: ClassePublique; animateur: boolean; cle: string | null; decalage: number;
 }) {
   const maintenant = useMaintenant() + decalage;
   const [nom, setNom] = useState(() => { try { return localStorage.getItem(CLE_NOM) || ''; } catch { return ''; } });
   const [camera, setCamera] = useState(true);
   const [erreurNom, setErreurNom] = useState(false);
-  const [entree, setEntree] = useState<{ url: string; token: string; animateur: boolean } | null>(null);
+  // Lien de la visio une fois l'entrée accordée ; bloque : le navigateur a empêché le nouvel onglet
+  const [visio, setVisio] = useState<{ lien: string; bloque: boolean } | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
-  const [sortie, setSortie] = useState<RaisonSortie | null>(null);
-  const [detailSortie, setDetailSortie] = useState('');
   const s = seanceDuMoment(classe, maintenant);
   const etat = etatClasse(classe, maintenant);
   const ouverte = salleOuverte(classe, maintenant);
-  const peutEntrer = configure && (ouverte || animateur);
+  const peutEntrer = ouverte || animateur;
   const seances = seancesTriees(classe);
 
   const entrer = async () => {
@@ -187,13 +173,25 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
       return;
     }
     try { localStorage.setItem(CLE_NOM, n); } catch { /* stockage indisponible */ }
+    // L'onglet est ouvert pendant le clic, sinon le navigateur le bloque ; la visio s'y charge ensuite
+    const onglet = window.open('', '_blank');
+    try {
+      onglet?.document.write('<title>Classe virtuelle CICEXF</title><p style="font:16px Arial,sans-serif;padding:24px;color:#003B6F">Ouverture de la classe virtuelle CICEXF…</p>');
+    } catch { /* onglet non modifiable */ }
     setEnvoi(true);
     setErreur('');
     try {
       const r = await entrerDansLaSalle(classe.id, n, animateur ? cle : null);
-      setSortie(null);
-      setEntree(r);
+      const lien = lienJitsi(r.salle, n, titreClasse(classe), r.animateur, camera);
+      if (onglet && !onglet.closed) {
+        onglet.opener = null;
+        onglet.location.replace(lien);
+        setVisio({ lien, bloque: false });
+      } else {
+        setVisio({ lien, bloque: true });
+      }
     } catch (e) {
+      onglet?.close();
       setErreur((e as Error).message);
     } finally {
       setEnvoi(false);
@@ -201,9 +199,6 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
   };
 
   const message = (() => {
-    if (!configure) return animateur
-      ? "La visio n'est pas encore activée : collez la clé Daily dans l'administration › Classe virtuelle › Réglages de la visio."
-      : "La visio n'est pas encore activée. Prévenez le CICEXF.";
     if (etat === 'terminee') return animateur ? 'Toutes les séances sont passées : vous pouvez encore ouvrir la salle pendant 1 jour.' : 'Cette classe virtuelle est terminée.';
     if (!s) return '';
     if (etat === 'en-cours') return 'La séance est en cours : vous pouvez entrer.';
@@ -213,24 +208,8 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
       : `La salle ouvrira ${OUVERTURE_AVANT_MIN} minutes avant la séance, ${delaiAvant(s.debut, maintenant)} (${jourCourt(s.debut)} à ${heureLisible(s.debut)}).`;
   })();
 
-  const info = sortie ? SORTIES[sortie] : null;
-
   return (
     <div>
-      {entree && (
-        <Suspense fallback={<div className="fixed inset-0 z-[2147483000] flex items-center justify-center bg-[#0b1220] text-white"><Loader2 className="h-8 w-8 animate-spin" /></div>}>
-          <SalleVisio
-            url={entree.url}
-            token={entree.token}
-            nom={nom.trim()}
-            animateur={entree.animateur}
-            titre={titreClasse(classe)}
-            cameraAuDepart={camera}
-            onQuitter={(raison, detail) => { setEntree(null); setSortie(raison); setDetailSortie(detail || ''); window.scrollTo({ top: 0 }); }}
-          />
-        </Suspense>
-      )}
-
       {animateur && (
         <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
@@ -249,13 +228,19 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="space-y-6">
-          {info && (
+          {visio && (
             <section className={`${carte} p-5 sm:p-6`} role="status">
               <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                {['erreur', 'retire', 'navigateur'].includes(sortie || '') ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <CheckCircle2 className="h-5 w-5 text-brand-emerald" />} {sortie === 'termine' && animateur ? 'Vous avez terminé la classe pour tous' : info.titre}
+                {visio.bloque ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <CheckCircle2 className="h-5 w-5 text-brand-emerald" />}
+                {visio.bloque ? 'Votre navigateur a bloqué le nouvel onglet' : 'La classe est ouverte dans un nouvel onglet'}
               </h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{sortie === 'termine' && animateur ? 'Les participants ont été déconnectés. Pensez à garder la vidéo si vous avez enregistré le cours.' : info.texte}</p>
-              {sortie === 'erreur' && detailSortie && <p className="mt-2 break-words text-xs text-slate-500 dark:text-slate-400">Détail : {detailSortie}</p>}
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                {visio.bloque ? 'Cliquez sur le bouton ci-dessous pour entrer dans la visio.' : 'Si vous ne la voyez pas, ou si vous l’avez fermée, cliquez sur le bouton ci-dessous.'}
+              </p>
+              <a href={visio.lien} target="_blank" rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand-blue px-5 py-3 text-sm font-bold text-white hover:bg-brand-blue-dark">
+                <ExternalLink className="h-4 w-4" /> Ouvrir la visio
+              </a>
             </section>
           )}
 
@@ -264,7 +249,7 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
             <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-slate-900 dark:text-white">
               <DoorOpen className="h-5 w-5 text-brand-emerald" /> {animateur ? 'Ouvrir la salle' : 'Rejoindre la visioconférence'}
             </h2>
-            {message && <p className={`mt-2 text-sm font-semibold ${ouverte && configure ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-slate-400'}`}>{message}</p>}
+            {message && <p className={`mt-2 text-sm font-semibold ${ouverte ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-slate-400'}`}>{message}</p>}
 
             {(etat !== 'terminee' || animateur) && (
               <>
@@ -292,16 +277,16 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
                     className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-emerald px-6 py-3.5 text-base font-black uppercase tracking-wide text-white shadow-sm hover:bg-brand-emerald-dark disabled:opacity-70 cursor-pointer"
                   >
                     {envoi ? <Loader2 className="h-5 w-5 animate-spin" /> : <Video className="h-5 w-5" />}
-                    {sortie && SORTIES[sortie].revenir ? 'Revenir dans la classe' : animateur ? 'Ouvrir la salle' : 'Rejoindre la classe'}
+                    {visio ? 'Rouvrir la classe' : animateur ? 'Ouvrir la salle' : 'Rejoindre la classe'}
                   </button>
                 ) : (
                   <button disabled className="mt-4 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-200 px-6 py-3.5 text-base font-black uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                    <Clock className="h-5 w-5" /> {configure ? "La salle n'est pas encore ouverte" : 'Visio pas encore activée'}
+                    <Clock className="h-5 w-5" /> La salle n'est pas encore ouverte
                   </button>
                 )}
                 {erreur && <p className="mt-3 flex items-start gap-2 text-sm font-semibold text-red-600"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {erreur}</p>}
                 <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  La visio se déroule ici, sur le site du CICEXF, depuis un ordinateur ou un téléphone, sans application ni compte à créer.
+                  La visio s'ouvre dans un nouvel onglet, depuis un ordinateur ou un téléphone, sans application ni compte à créer.
                   Autorisez le micro et la caméra quand le navigateur le demande.
                 </p>
               </>
@@ -386,14 +371,28 @@ function GuideAnimateur({ classe }: { classe: ClassePublique }) {
     try { await navigator.clipboard.writeText(invitation(classe)); setCopie('Invitation copiée : collez-la dans WhatsApp, un e-mail ou un SMS.'); }
     catch { setCopie(lienClasse(classe.id)); }
   };
+  const [fond, setFond] = useState<'' | 'cours' | 'erreur'>('');
+  const telechargerFond = async () => {
+    setFond('cours');
+    try {
+      const image = await fondEcranCicexf(titreClasse(classe));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(image);
+      a.download = 'fond-cicexf.jpg';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      setFond('');
+    } catch {
+      setFond('erreur');
+    }
+  };
   const etapes = [
-    'Ouvrez la salle quelques minutes avant la séance avec ce lien. Vous y êtes animateur dès l’entrée, sans compte à créer.',
-    'Partagez votre écran avec le bouton « Écran » pour montrer vos supports.',
-    'Ouvrez la liste des participants pour couper un micro (ou tous), nommer un modérateur ou retirer quelqu’un. Les mains levées s’y affichent.',
-    enregistrementPossible()
-      ? 'Pour enregistrer le cours, cliquez sur « Enregistrer » : choisissez cet onglet et cochez « Partager aussi l’audio de l’onglet ». À l’arrêt, la vidéo se télécharge sur cet ordinateur.'
-      : 'Pour enregistrer le cours, ouvrez ce lien dans Chrome ou Edge sur un ordinateur : le bouton « Enregistrer » y apparaît.',
-    'À la fin, cliquez sur « Quitter », puis « Terminer pour tous ».'
+    'Ouvrez la salle quelques minutes avant la séance avec ce lien : la visio s’ouvre dans un nouvel onglet.',
+    'Si Jitsi affiche « En attente de l’hôte… », cliquez sur « Je suis l’hôte » et connectez-vous avec votre compte Google. Vous devenez modérateur et les participants peuvent entrer.',
+    'Logo du CICEXF : téléchargez le fond CICEXF (bouton ci-dessous). Dans Jitsi, cliquez sur « Sélectionner un arrière-plan », puis « Ajouter un arrière-plan », et choisissez ce fichier. Tous les participants voient le logo derrière vous, et il reste dans l’enregistrement (sur votre écran, il paraît à l’envers : c’est normal).',
+    'Partagez votre écran pour montrer vos supports. Dans « Participants », vous pouvez couper un micro ou tous les micros, et donner les droits de modérateur à l’administrateur.',
+    'Pour enregistrer (Chrome ou Edge sur un ordinateur) : « Plus d’actions » (les trois points), puis « Commencer l’enregistrement » et l’enregistrement local. À l’arrêt, la vidéo se télécharge sur votre ordinateur.',
+    'À la fin : « Quitter », puis « Terminer la réunion pour tout le monde ».'
   ];
   return (
     <section className="rounded-2xl bg-amber-50/60 p-5 ring-1 ring-amber-200 dark:bg-amber-950/20 dark:ring-amber-900 sm:p-6">
@@ -403,6 +402,11 @@ function GuideAnimateur({ classe }: { classe: ClassePublique }) {
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-slate-700 dark:text-slate-300">
         {etapes.map(e => <li key={e}>{e}</li>)}
       </ol>
+      <button onClick={telechargerFond} disabled={fond === 'cours'}
+        className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-emerald px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-emerald-dark disabled:opacity-70 cursor-pointer">
+        {fond === 'cours' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Télécharger le fond CICEXF
+      </button>
+      {fond === 'erreur' && <p className="mt-2 text-sm font-semibold text-red-600">Le fond n’a pas pu être créé. Réessayez.</p>}
       <div className="mt-4 rounded-xl bg-white p-4 ring-1 ring-amber-200 dark:bg-slate-900 dark:ring-amber-900">
         <p className="text-sm font-bold text-slate-900 dark:text-white">Lien à envoyer aux participants</p>
         <p className="mt-1 break-all text-sm text-slate-600 dark:text-slate-400">{lienClasse(classe.id)}</p>
@@ -423,12 +427,12 @@ function GuideAnimateur({ classe }: { classe: ClassePublique }) {
 
 function Conseils() {
   const conseils = [
-    { icon: Wifi, texte: 'Une connexion stable (Wi-Fi ou 4G). En cas de coupure, rouvrez simplement le lien.' },
+    { icon: Wifi, texte: 'Une connexion stable (Wi-Fi ou 4G). En cas de coupure, rouvrez simplement le lien reçu.' },
     { icon: Headphones, texte: 'Des écouteurs ou un casque pour bien entendre et éviter l’écho.' },
     { icon: Mic, texte: 'Votre micro est coupé à l’entrée : allumez-le pour parler.' },
     { icon: Hand, texte: 'Levez la main ou écrivez dans la discussion pour poser une question.' },
     { icon: MonitorUp, texte: 'Le formateur partage son écran : ses supports s’affichent chez vous.' },
-    { icon: Circle, texte: 'Quand le cours est enregistré, « Cours enregistré » s’affiche en haut de l’écran.' },
+    { icon: Circle, texte: 'Quand le cours est enregistré, un message vous prévient dans la visio.' },
     { icon: Users, texte: 'Écrivez votre vrai nom : le formateur s’en sert pour la liste de présence.' }
   ];
   return (

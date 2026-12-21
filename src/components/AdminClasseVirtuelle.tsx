@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CalendarDays, CheckCircle2, ClipboardList, Copy, Eye, KeyRound, Loader2, Mail, MessageCircle, MessageSquareText, Pencil, Plus, RefreshCw, Save,
+  CalendarDays, CheckCircle2, ClipboardList, Copy, Eye, Loader2, Mail, MessageCircle, MessageSquareText, Pencil, Plus, RefreshCw, Save,
   Send, Share2, ShieldCheck, Trash2, UserCog, Users, Video, X
 } from 'lucide-react';
 import {
@@ -47,7 +47,7 @@ const LIBELLES: Record<EtatClasse, [string, string]> = {
 
 /**
  * Administration › Classe virtuelle : l'administrateur programme les classes (formations en
- * visioconférence dans le site), puis envoie le lien aux participants (WhatsApp, e-mail, SMS…).
+ * visioconférence sur Jitsi Meet, gratuit), puis envoie le lien aux participants (WhatsApp, e-mail, SMS…).
  */
 export default function AdminClasseVirtuelle({ formations }: { formations: any[] }) {
   return <GestionClasses formations={formations} api={appelAdmin} />;
@@ -56,7 +56,6 @@ export default function AdminClasseVirtuelle({ formations }: { formations: any[]
 export function GestionClasses({ formations, api }: { formations: any[]; api: Api }) {
   const maintenant = useMaintenant();
   const [classes, setClasses] = useState<ClasseAdmin[]>([]);
-  const [daily, setDaily] = useState<{ domaine: string } | null>(null);
   const [pret, setPret] = useState(false);
   const [erreurLecture, setErreurLecture] = useState('');
   const [form, setForm] = useState<Saisie>(VIDE);
@@ -72,7 +71,6 @@ export function GestionClasses({ formations, api }: { formations: any[]; api: Ap
     try {
       const r = await api('liste');
       setClasses(r.classes || []);
-      setDaily(r.daily || null);
     } catch (e) {
       setErreurLecture((e as Error).message);
     } finally {
@@ -190,7 +188,7 @@ export function GestionClasses({ formations, api }: { formations: any[]; api: Ap
             envoyez-le aux participants par WhatsApp, e-mail ou SMS. La classe n'apparaît pas dans le menu du site : elle s'ouvre seulement avec ce lien.
           </p>
           <p>
-            La visio se déroule sur le site du CICEXF. L'administrateur et le formateur l'animent avec le lien des animateurs et peuvent enregistrer le cours.
+            La visio s'ouvre dans un nouvel onglet (Jitsi Meet, gratuit). L'administrateur et le formateur l'animent avec le lien des animateurs : le formateur y trouve le guide, le fond d'écran au logo du CICEXF et l'enregistrement du cours.
             Les participants entrent {OUVERTURE_AVANT_MIN} minutes avant chaque séance. Horaires à l'{MENTION_FUSEAU}.
           </p>
         </div>
@@ -198,8 +196,6 @@ export function GestionClasses({ formations, api }: { formations: any[]; api: Ap
           <Plus className="w-4 h-4" /><span>Programmer une classe</span>
         </button>
       </div>
-
-      {pret && !erreurLecture && <ReglagesVisio daily={daily} api={api} onActive={setDaily} />}
 
       {(erreur || erreurLecture) && (
         <p className="flex flex-wrap items-center gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
@@ -315,62 +311,6 @@ export function GestionClasses({ formations, api }: { formations: any[]; api: Ap
         </div>
       )}
     </div>
-  );
-}
-
-/** Clé du compte Daily (service vidéo) : collée une fois par le propriétaire */
-function ReglagesVisio({ daily, api, onActive }: { daily: { domaine: string } | null; api: Api; onActive: (d: { domaine: string }) => void }) {
-  const [ouvert, setOuvert] = useState(!daily);
-  const [cle, setCle] = useState('');
-  const [envoi, setEnvoi] = useState(false);
-  const [erreur, setErreur] = useState('');
-  const [ok, setOk] = useState(false);
-
-  const valider = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setEnvoi(true); setErreur('');
-    try {
-      const r = await api('reglages', { cle: cle.trim() });
-      onActive(r.daily);
-      setCle(''); setOuvert(false); setOk(true);
-    } catch (err) {
-      setErreur((err as Error).message);
-    } finally {
-      setEnvoi(false);
-    }
-  };
-
-  if (daily && !ouvert) {
-    return (
-      <p className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900">
-        <CheckCircle2 className="h-4 w-4" /> {ok ? 'Clé enregistrée : la visio est activée.' : 'Visio activée.'}
-        <span className="font-normal text-emerald-700 dark:text-emerald-400">Compte vidéo : {daily.domaine}</span>
-        <button onClick={() => setOuvert(true)} className="ml-auto text-xs font-bold underline cursor-pointer">Changer la clé</button>
-      </p>
-    );
-  }
-  return (
-    <form onSubmit={valider} className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:ring-amber-900">
-      <p className="flex items-center gap-2 font-bold text-slate-900 dark:text-white"><KeyRound className="h-4 w-4 text-amber-700" /> Activer la visio (une seule fois)</p>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
-        <li>Ouvrez <a href="https://dashboard.daily.co/signup" target="_blank" rel="noopener noreferrer" className="font-bold text-brand-blue underline dark:text-sky-300">dashboard.daily.co</a> et créez un compte gratuit (sans carte bancaire).</li>
-        <li>Dans le menu de gauche, ouvrez <strong>Developers</strong>, puis copiez la clé <strong>API key</strong>.</li>
-        <li>Collez-la ci-dessous et cliquez sur « Activer ».</li>
-      </ol>
-      <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-        Gratuit jusqu'à 10 000 minutes par mois (par exemple 2 classes de 3 heures avec 25 personnes). Au-delà, Daily demande d'ajouter une carte.
-        La clé est gardée sur le serveur du CICEXF et n'apparaît jamais sur le site.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <input type="password" autoComplete="off" spellCheck={false} value={cle} onChange={(e) => setCle(e.target.value)} placeholder="Clé API Daily"
-          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-emerald dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-        <button type="submit" disabled={envoi || cle.trim().length < 20} className="inline-flex items-center gap-2 rounded-xl bg-brand-emerald px-4 py-2 text-xs font-bold text-white hover:bg-brand-emerald-dark disabled:opacity-60 cursor-pointer">
-          {envoi ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Activer
-        </button>
-        {daily && <button type="button" onClick={() => setOuvert(false)} className="rounded-xl px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 dark:text-slate-300 cursor-pointer">Annuler</button>}
-      </div>
-      {erreur && <p className="mt-2 text-sm font-semibold text-red-600">{erreur}</p>}
-    </form>
   );
 }
 

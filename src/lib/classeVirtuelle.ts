@@ -6,11 +6,15 @@ import { SITE_URL, TAB_PATHS } from '../seo';
  *
  * L'administration programme une classe par formation (séances, administrateur, modérateur,
  * participants) et envoie le lien aux participants (WhatsApp, e-mail, SMS…). Il n'y a pas d'onglet
- * dans le menu : la page ne s'ouvre qu'avec ce lien. La visio se déroule dans le site (service
- * vidéo Daily, sans logo d'un autre service) ; les animateurs peuvent enregistrer le cours.
+ * dans le menu : la page ne s'ouvre qu'avec ce lien.
+ *
+ * La visio a lieu sur Jitsi Meet public (meet.jit.si), gratuit, choisi par le propriétaire le
+ * 21/12/2026 : elle s'ouvre dans un nouvel onglet (intégrée au site, elle serait coupée au bout de
+ * 5 minutes), avec un écran épuré par les réglages du lien. Le logo de Jitsi ne peut pas être
+ * remplacé ; le formateur affiche celui du CICEXF avec un fond d'écran (fondEcranCicexf).
  *
  * Les classes sont gardées par la fonction classeVisio (Firestore classes_visio, illisible depuis le
- * site) : le site demande à la fonction les informations d'une classe et le jeton d'entrée dans la salle.
+ * site) : le site lui demande les informations d'une classe et le nom de la salle au moment d'entrer.
  */
 
 export const CLASSE_FN_URL = import.meta.env.VITE_CLASSE_FN_URL
@@ -132,6 +136,75 @@ export const lienClasse = (id: string) => `${SITE_URL}${TAB_PATHS.classe}?classe
 export const lienAnimateur = (c: { id: string; cleAnimateur: string }) =>
   `${lienClasse(c.id)}&animateur=${encodeURIComponent(c.cleAnimateur)}`;
 
+/** Boutons gardés dans Jitsi (le reste est masqué : invitations, réactions, GIF, tableau blanc, vidéo YouTube…) */
+const BOUTONS = ['microphone', 'camera', 'chat', 'raisehand', 'participants-pane', 'tileview', 'select-background',
+  'toggle-camera', 'fullscreen', 'settings', 'hangup'];
+const BOUTONS_ANIMATEUR = ['microphone', 'camera', 'desktop', 'chat', 'raisehand', 'participants-pane', 'tileview', 'select-background',
+  'recording', 'security', 'mute-everyone', 'mute-video-everyone', 'toggle-camera', 'fullscreen', 'settings', 'hangup'];
+
+/**
+ * Lien de la salle sur meet.jit.si, avec le nom du participant et le titre de la classe déjà remplis
+ * et un écran épuré (réglages acceptés par meet.jit.si dans l'adresse).
+ */
+export function lienJitsi(salle: string, nom: string, titre: string, animateur: boolean, camera = true): string {
+  const sujet = `CICEXF · ${titre}`.slice(0, 120);
+  const reglages: Record<string, unknown> = {
+    'config.subject': sujet,
+    'config.localSubject': sujet,
+    'config.toolbarButtons': animateur ? BOUTONS_ANIMATEUR : BOUTONS,
+    // Pas d'écran d'avant-réunion : le nom est déjà saisi sur le site
+    'config.prejoinConfig.enabled': false,
+    'config.disableInviteFunctions': true,
+    'config.disableDeepLinking': true,
+    'config.deeplinking.disabled': true,
+    'config.readOnlyName': true,
+    'config.disableProfile': true,
+    'config.disableReactions': true,
+    'config.disablePolls': true,
+    'config.giphy.enabled': false,
+    'config.whiteboard.enabled': false,
+    'config.disableShortcuts': true,
+    'config.gravatar.disabled': true,
+    'config.startWithAudioMuted': !animateur,
+    'config.startWithVideoMuted': !camera,
+    'interfaceConfig.SHOW_CHROME_EXTENSION_BANNER': false,
+    'interfaceConfig.DISABLE_JOIN_LEAVE_NOTIFICATIONS': true,
+    'interfaceConfig.DEFAULT_BACKGROUND': '#002447',
+    'interfaceConfig.PROVIDER_NAME': 'CICEXF',
+    'userInfo.displayName': nom
+  };
+  const hash = Object.entries(reglages).map(([k, v]) => `${k}=${encodeURIComponent(JSON.stringify(v))}`).join('&');
+  return `https://meet.jit.si/${encodeURIComponent(salle)}#${hash}`;
+}
+
+/**
+ * Fond d'écran CICEXF (1920 × 1080) pour le formateur : logo et titre de la formation. Mis comme
+ * arrière-plan dans Jitsi, il montre le logo du CICEXF à tous les participants et dans l'enregistrement.
+ */
+export async function fondEcranCicexf(titre: string): Promise<Blob> {
+  const c = document.createElement('canvas');
+  c.width = 1920; c.height = 1080;
+  const g = c.getContext('2d')!;
+  const fond = g.createLinearGradient(0, 0, 1920, 1080);
+  fond.addColorStop(0, '#f8fafc'); fond.addColorStop(1, '#e2e8f0');
+  g.fillStyle = fond; g.fillRect(0, 0, 1920, 1080);
+  const logo = new Image();
+  logo.src = '/logo-cicexf.png';
+  await logo.decode();
+  // Logo et titre dans la partie centrale, visible aussi quand l'image est recadrée en 4:3
+  const l = 400; const h = Math.round(logo.naturalHeight * l / logo.naturalWidth);
+  g.fillStyle = '#ffffff';
+  g.beginPath(); (g as any).roundRect ? (g as any).roundRect(270, 50, l + 60, h + 50, 28) : g.rect(270, 50, l + 60, h + 50); g.fill();
+  g.drawImage(logo, 300, 75, l, h);
+  g.fillStyle = '#002447'; g.fillRect(0, 960, 1920, 120);
+  g.fillStyle = '#8A2E1C'; g.fillRect(0, 952, 1920, 8);
+  g.fillStyle = '#ffffff'; g.font = 'bold 44px Montserrat, Arial, sans-serif'; g.textBaseline = 'middle';
+  let t = titre.trim();
+  while (t.length > 4 && g.measureText(t).width > 1380) t = t.slice(0, -2).trim() + '…';
+  g.fillText(t, 290, 1020);
+  return new Promise((ok, ko) => c.toBlob(b => (b ? ok(b) : ko(new Error('Image impossible'))), 'image/jpeg', 0.92));
+}
+
 /** Message d'invitation (WhatsApp, e-mail, SMS…) */
 export function invitation(c: ClassePublique, nom = ''): string {
   const seances = seancesTriees(c).filter(s => etatSeance(s) !== 'terminee');
@@ -236,15 +309,15 @@ async function lireReponse(res: Response) {
 
 /** Informations d'une classe pour sa page (et vérification du lien animateur) */
 export async function chargerClasse(id: string, cleAnimateur?: string | null):
-  Promise<{ classe: ClassePublique; animateur: boolean; configure: boolean; maintenant: number }> {
+  Promise<{ classe: ClassePublique; animateur: boolean; maintenant: number }> {
   const q = new URLSearchParams({ classe: id });
   if (cleAnimateur) q.set('animateur', cleAnimateur);
   return lireReponse(await fetch(`${CLASSE_FN_URL}?${q}`, { signal: AbortSignal.timeout(20000) }));
 }
 
-/** Jeton d'entrée dans la salle vidéo */
+/** Nom de la salle Jitsi (donné pendant les séances, ou à tout moment aux animateurs) ; l'entrée est notée */
 export async function entrerDansLaSalle(id: string, nom: string, cleAnimateur?: string | null):
-  Promise<{ url: string; token: string; animateur: boolean; finAcces: number }> {
+  Promise<{ salle: string; animateur: boolean; finAcces: number }> {
   return lireReponse(await fetch(CLASSE_FN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

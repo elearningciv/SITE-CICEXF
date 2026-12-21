@@ -1,14 +1,12 @@
-// Classe virtuelle : formations en visioconférence sur la plateforme du CICEXF (service vidéo Daily).
+// Classe virtuelle : formations en visioconférence sur Jitsi Meet (meet.jit.si, gratuit).
 //
 // - L'administration programme les classes (formation, séances, administrateur, modérateur,
 //   participants) : elles sont gardées dans Firestore (classes_visio), sans règle d'accès pour le
 //   site (seule cette fonction les lit et les écrit), jamais dans la copie publique du contenu.
 // - Chaque classe a deux liens : celui des participants (?classe=<id>) et celui des animateurs
-//   (?classe=<id>&animateur=<clé>). La salle vidéo Daily est privée : on n'y entre qu'avec un jeton
-//   donné ici, pendant les séances pour les participants (15 minutes avant, jusqu'à 1 heure après),
-//   à tout moment pour les animateurs, qui en sont propriétaires (couper les micros, retirer, etc.).
-// - La clé du compte Daily est collée par le propriétaire dans l'administration et gardée dans
-//   Firestore (prive_reglages/daily, illisible depuis le site).
+//   (?classe=<id>&animateur=<clé>). Le nom de la salle Jitsi n'est donné ici qu'au moment d'entrer :
+//   pendant les séances pour les participants (15 minutes avant, jusqu'à 1 heure après), à tout
+//   moment pour les animateurs.
 // - Chaque entrée dans la salle est notée (présences, visibles dans l'administration).
 const { onRequest } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions');
@@ -21,7 +19,8 @@ const DATABASE_ID = 'ai-studio-cicexfcabinetint-be0c0f21-7527-4112-ae7f-82c61d32
 const ADMINS = ['elearningciv@gmail.com', 'cabinetcicexf@gmail.com'];
 const ALLOWED_ORIGINS = ['https://cicexf.com', 'https://www.cicexf.com', 'https://cicexf.gestionsaas.org', 'http://localhost:3000', 'http://localhost:5173'];
 const COLLECTION = 'classes_visio';
-const REGLAGES = 'prive_reglages/daily';
+/** Clé de l'ancien service vidéo Daily (abandonné le 21/12/2026) : effacée */
+const ANCIENS_REGLAGES = 'prive_reglages/daily';
 const ANCIEN_DOC = 'app_settings/classes_virtuelles';
 
 const MIN = 60 * 1000;
@@ -29,7 +28,7 @@ const H = 60 * MIN;
 /** Les participants entrent 15 minutes avant chaque séance, et jusqu'à 1 heure après la fin prévue */
 const OUVERTURE_AVANT = 15 * MIN;
 const PROLONGATION = 60 * MIN;
-/** La salle reste ouverte aux animateurs jusqu'à un jour après la dernière séance */
+/** Les animateurs entrent jusqu'à un jour après la dernière séance */
 const GARDE_SALLE = 24 * H;
 
 if (!getApps().length) initializeApp();
@@ -46,47 +45,11 @@ const egal = (a, b) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// Daily
-
-let reglagesMemoire = { at: 0, valeur: null };
-async function reglages() {
-  if (reglagesMemoire.valeur && Date.now() - reglagesMemoire.at < 5 * MIN) return reglagesMemoire.valeur;
-  const snap = await db.doc(REGLAGES).get();
-  const v = snap.exists ? snap.data() : null;
-  reglagesMemoire = { at: Date.now(), valeur: v && v.cle && v.domaine ? v : null };
-  return reglagesMemoire.valeur;
-}
-
-async function daily(cle, chemin, { method = 'GET', body } = {}) {
-  const r = await fetch(`https://api.daily.co/v1${chemin}`, {
-    method,
-    headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(15000)
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.info || data.error || `Daily ${r.status}`), { status: r.status });
-  return data;
-}
 
 const seancesTriees = (c) => (Array.isArray(c.seances) ? c.seances : [])
   .filter((s) => s && Date.parse(s.debut) && Date.parse(s.fin))
   .sort((a, b) => Date.parse(a.debut) - Date.parse(b.debut));
 const finDerniere = (c) => { const l = seancesTriees(c); return l.length ? Date.parse(l[l.length - 1].fin) : 0; };
-
-/** La salle Daily de la classe existe, privée, ouverte jusqu'à un jour après la dernière séance */
-async function preparerSalle(ref, c, cfg) {
-  const exp = Math.floor((finDerniere(c) + GARDE_SALLE) / 1000);
-  if (c.salleExp === exp) return;
-  const proprietes = { exp, eject_at_room_exp: true, enable_screenshare: true, lang: 'fr' };
-  try {
-    await daily(cfg.cle, `/rooms/${c.salle}`, { method: 'POST', body: { properties: proprietes } });
-  } catch (e) {
-    if (e.status !== 404) throw e;
-    await daily(cfg.cle, '/rooms', { method: 'POST', body: { name: c.salle, privacy: 'private', properties: proprietes } });
-  }
-  await ref.update({ salleExp: exp });
-}
 
 // ---------------------------------------------------------------------------------------------
 // Pages des participants et des animateurs
@@ -108,9 +71,8 @@ async function info(req, res) {
   const trouve = await lireClasse(req.query.classe);
   if (!trouve) return res.status(404).json({ error: "Cette classe virtuelle n'existe pas ou son lien a changé." });
   const animateur = egal(req.query.animateur, trouve.c.cleAnimateur);
-  const cfg = await reglages();
   res.set('Cache-Control', 'no-store');
-  return res.json({ classe: infoPublique(trouve.c), animateur, configure: !!cfg, maintenant: Date.now() });
+  return res.json({ classe: infoPublique(trouve.c), animateur, maintenant: Date.now() });
 }
 
 async function entrer(corps, res, ip) {
@@ -137,31 +99,10 @@ async function entrer(corps, res, ip) {
     }
     finAcces = Date.parse(s.fin) + PROLONGATION;
   }
-  const cfg = await reglages();
-  if (!cfg) return res.status(503).json({ error: "La visio n'est pas encore activée. Prévenez le CICEXF." });
-
-  await preparerSalle(ref, c, cfg);
-  const exp = Math.floor(Math.min(finAcces, maintenant + 10 * H) / 1000);
-  const userId = auHasard(20);
-  const { token } = await daily(cfg.cle, '/meeting-tokens', {
-    method: 'POST',
-    body: {
-      properties: {
-        room_name: c.salle,
-        user_name: nom,
-        user_id: userId,
-        is_owner: animateur,
-        exp,
-        eject_at_token_exp: !animateur,
-        start_audio_off: !animateur,
-        enable_screenshare: animateur
-      }
-    }
-  });
   // Présence (une ligne par entrée dans la salle)
   await ref.collection('presences').add({ nom, role: animateur ? 'animateur' : 'participant', le: new Date().toISOString(), ip: ip.slice(0, 60) })
     .catch((e) => logger.warn('Présence non notée', { error: e.message }));
-  return res.json({ url: `https://${cfg.domaine}.daily.co/${c.salle}`, token, animateur, finAcces });
+  return res.json({ salle: c.salle, animateur, finAcces });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -216,12 +157,9 @@ async function admin(corps, req, res) {
 
   if (action === 'liste') {
     await reprendreAnciennes().catch((e) => logger.warn('Reprise des anciennes classes', { error: e.message }));
+    await db.doc(ANCIENS_REGLAGES).delete().catch(() => {});
     const snap = await db.collection(COLLECTION).get();
-    const cfg = await reglages();
-    return res.json({
-      classes: snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      daily: cfg ? { domaine: cfg.domaine, majLe: cfg.majLe || '' } : null
-    });
+    return res.json({ classes: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
   }
 
   if (action === 'enregistrer') {
@@ -240,8 +178,6 @@ async function admin(corps, req, res) {
       const trouve = await lireClasse(x.id);
       if (!trouve) return res.status(404).json({ error: 'Classe introuvable.' });
       ref = trouve.ref;
-      // Dates changées : la durée de la salle sera mise à jour à la prochaine entrée
-      if (JSON.stringify(seancesTriees(trouve.c)) !== JSON.stringify(seances)) donnees.salleExp = 0;
       await ref.update(donnees);
     } else {
       const complet = slug(donnees.titre || formation);
@@ -258,8 +194,6 @@ async function admin(corps, req, res) {
   if (action === 'supprimer') {
     const trouve = await lireClasse(corps.id);
     if (!trouve) return res.json({ ok: true });
-    const cfg = await reglages();
-    if (cfg) await daily(cfg.cle, `/rooms/${trouve.c.salle}`, { method: 'DELETE' }).catch(() => {});
     const presences = await trouve.ref.collection('presences').listDocuments();
     await Promise.all(presences.map((d) => d.delete()));
     await trouve.ref.delete();
@@ -279,21 +213,6 @@ async function admin(corps, req, res) {
     if (!trouve) return res.status(404).json({ error: 'Classe introuvable.' });
     const snap = await trouve.ref.collection('presences').orderBy('le').limit(2000).get();
     return res.json({ presences: snap.docs.map((d) => { const { nom, role, le } = d.data(); return { nom, role, le }; }) });
-  }
-
-  if (action === 'reglages') {
-    const cle = texte(corps.cle, 200);
-    if (!/^[A-Za-z0-9_-]{20,200}$/.test(cle)) return res.status(400).json({ error: 'Cette clé ne ressemble pas à une clé API Daily. Copiez-la de nouveau.' });
-    let domaine;
-    try {
-      domaine = (await daily(cle, '/')).domain_name;
-    } catch (e) {
-      return res.status(400).json({ error: e.status === 401 || e.status === 403 ? 'Daily refuse cette clé. Vérifiez que vous avez copié la clé API en entier.' : 'Daily ne répond pas pour le moment. Réessayez dans un instant.' });
-    }
-    if (!domaine) return res.status(400).json({ error: 'Daily ne donne pas le nom de votre compte. Réessayez.' });
-    await db.doc(REGLAGES).set({ cle, domaine, majLe: new Date().toISOString(), majPar: email });
-    reglagesMemoire = { at: 0, valeur: null };
-    return res.json({ daily: { domaine } });
   }
 
   return res.status(400).json({ error: 'Action inconnue' });
