@@ -17,6 +17,7 @@ import { saveProspect } from '../lib/prospects';
 import InteractiveSectionTabs from './InteractiveSectionTabs';
 import DetailHeader from './DetailHeader';
 import FormationDetail from './FormationDetail';
+import BandeauClasse from './BandeauClasse';
 import { buildFormationTabSections, buildAccompanimentTabSections } from '../lib/interactiveTabsHelper';
 import { cheminFormation, formationParAdresse, modaliteLisible, texteSimple, titreCourt } from '../lib/seoText';
 import { usePageDetail } from '../lib/pageSeo';
@@ -2108,6 +2109,8 @@ export default function Formations({ selectedDomainId, setSelectedDomainId, setA
                   <ArrowLeft className="w-4 h-4" />
                   <span>Retourner au Catalogue des Certifications</span>
                 </button>
+
+                <BandeauClasse formationId={selectedFormation.id} />
 
                 <FormationDetail
                   formation={selectedFormation}

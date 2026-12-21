@@ -31,6 +31,8 @@ export interface SiteContent {
   elearningCourses: Record<string, string>;
   /** Offres de recrutement publiées (ouvertes ou clôturées) */
   recrutement?: any[];
+  /** Classes virtuelles (formations en visioconférence) */
+  classes?: any[];
 }
 
 const CACHE_KEY = 'cicexf_site_content';

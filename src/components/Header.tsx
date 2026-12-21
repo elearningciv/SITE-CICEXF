@@ -534,6 +534,18 @@ export default function Header({
                   E-learning
                 </a>
 
+                <a href={TAB_PATHS.classe}
+                  id="nav-classe"
+                  onClick={lienInterne(() => handleNavClick('classe'))}
+                  className={`inline-block px-1.5 lg:px-2 xl:px-2 2xl:px-3 py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-[10.5px] xl:text-[11px] font-black uppercase tracking-normal transition-all duration-200 transform-gpu cursor-pointer shrink-0 whitespace-nowrap ${
+                    activeTab === 'classe'
+                      ? 'bg-white text-brand-blue-dark shadow-md scale-105 font-black'
+                      : 'text-white/90 hover:bg-white/10 hover:text-white hover:scale-105 active:scale-95'
+                  }`}
+                >
+                  Classe virtuelle
+                </a>
+
                 <a href={TAB_PATHS.catalogue}
                   id="nav-catalogue"
                   onClick={lienInterne(() => handleNavClick('catalogue'))}
@@ -724,6 +736,12 @@ export default function Header({
               className={`block w-full text-left px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'elearning' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}
             >
               E-learning <span className="ml-1 text-[10px] font-black uppercase text-brand-emerald">gratuit</span>
+            </a>
+            <a href={TAB_PATHS.classe}
+              onClick={lienInterne(() => handleNavClick('classe'))}
+              className={`block w-full text-left px-4 py-2.5 rounded-lg text-sm font-bold ${activeTab === 'classe' ? 'bg-slate-100 dark:bg-slate-800 text-brand-blue' : 'text-slate-700 dark:text-slate-300'}`}
+            >
+              Classe virtuelle <span className="ml-1 text-[10px] font-black uppercase text-brand-emerald">visio</span>
             </a>
             <a href={TAB_PATHS.catalogue}
               onClick={lienInterne(() => handleNavClick('catalogue'))}

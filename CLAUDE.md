@@ -20,6 +20,13 @@ Le propriétaire veut que chaque travail sur le site soit publié directement, s
 - Ce qui est ajouté dans l'administration n'a sa page pour Google qu'au push suivant sur `main` (Hostinger reconstruit). D'ici là, l'adresse ouvre la page de la rubrique, puis l'application affiche l'élément.
 - Titres et descriptions des pages : `src/seo.ts`. Adresse, titre et description des fiches : `usePageDetail` (`src/lib/pageSeo.ts`).
 
+## Classe virtuelle (visioconférence)
+
+- Onglet `/classe-virtuelle` (`src/components/ClasseVirtuelle.tsx`), gestion dans l'administration › Classe virtuelle (`AdminClasseVirtuelle.tsx`), règles dans `src/lib/classeVirtuelle.ts`.
+- Une classe par formation : un seul lien pour toutes ses séances (`/classe-virtuelle?classe=<id>`), un lien animateurs (`&animateur=1`), un administrateur et un modérateur (formateur).
+- Visio sur Jitsi Meet public (meet.jit.si), choisi par le propriétaire le 21/12/2026 : gratuit, sans compte ni clé. Elle s'ouvre dans un nouvel onglet : intégrée au site, elle est coupée au bout de 5 minutes. Le premier animateur qui se connecte avec Google devient modérateur et peut donner ce rôle à l'autre.
+- Données : `app_settings/classes_virtuelles` (lecture libre, écriture admin), recopiées dans `siteContent?content` (`classes`). Les participants entrent 15 minutes avant chaque séance, heure d'Abidjan (GMT).
+
 ## Communication
 
 Le propriétaire écrit en français, souvent depuis son téléphone. Répondre en français, en phrases courtes et simples, sans longues explications.

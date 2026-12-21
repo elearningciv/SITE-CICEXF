@@ -11,6 +11,7 @@ export const TAB_PATHS: Record<string, string> = {
   accompagnements: '/accompagnement',
   formations: '/formations',
   elearning: '/e-learning',
+  classe: '/classe-virtuelle',
   realisations: '/realisations',
   news: '/actualites',
   recrutement: '/recrutement',
@@ -81,6 +82,13 @@ export const SEO_PAGES: Record<string, SeoPage> = {
     description: "Cours en ligne gratuits avec quiz, examen et certificat PDF vérifiable. Première certification : cartographie et géomatique avec QGIS.",
     priority: 0.8,
     changefreq: 'monthly'
+  },
+  classe: {
+    path: '/classe-virtuelle',
+    title: "Classe virtuelle : formations en visioconférence | CICEXF",
+    description: "Suivez les formations du CICEXF en visioconférence, en direct avec le formateur : un lien par formation, depuis un ordinateur ou un téléphone.",
+    priority: 0.7,
+    changefreq: 'weekly'
   },
   catalogue: {
     path: '/catalogue',

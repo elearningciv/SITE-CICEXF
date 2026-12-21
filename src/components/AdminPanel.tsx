@@ -3,6 +3,7 @@ import AdminTestimonials from './AdminTestimonials';
 import AdminDomains from './AdminDomains';
 import AdminCatalogue from './AdminCatalogue';
 const AdminRecrutement = React.lazy(() => import('./AdminRecrutement'));
+const AdminClasseVirtuelle = React.lazy(() => import('./AdminClasseVirtuelle'));
 import AdminProspection from './AdminProspection';
 import AdminInvoices from './AdminInvoices';
 import AdminConversations from './AdminConversations';
@@ -40,7 +41,7 @@ import {
   Plus, Trash2, Edit3, Star, Image, BookOpen, Layers, ExternalLink, Sparkles, Check, HelpCircle, MapPin, Tag, FileText,
   FileSpreadsheet, Phone, MessageSquare, Send, CheckCheck, UserCheck, Filter, Clock, Briefcase, Award, Building, Compass,
   Target, ShieldCheck, Cpu,
-  GraduationCap
+  GraduationCap, Video
 } from 'lucide-react';
 import { DOMAINS_INTERVENTION, PROJECTS, FORMATIONS, BLOG_POSTS, PARTNERS } from '../data';
 import { Prospect, exportProspectsToExcel, exportSingleProspectToExcel, saveProspect } from '../lib/prospects';
@@ -138,7 +139,7 @@ export default function AdminPanel({
   });
 
   const [dataLoading, setDataLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'formations' | 'accompagnements' | 'realisations' | 'blog_posts' | 'prospects' | 'partners' | 'testimonials' | 'catalogue' | 'recrutement' | 'prospection' | 'factures' | 'discussions' | 'elearning' | 'visits' | 'subscribers'>('formations');
+  const [activeTab, setActiveTab] = useState<'formations' | 'accompagnements' | 'realisations' | 'blog_posts' | 'prospects' | 'partners' | 'testimonials' | 'catalogue' | 'recrutement' | 'classe' | 'prospection' | 'factures' | 'discussions' | 'elearning' | 'visits' | 'subscribers'>('formations');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Form states for Formations
@@ -1765,6 +1766,18 @@ export default function AdminPanel({
               >
                 <Briefcase className="w-4 h-4" />
                 <span>Recrutement</span>
+              </button>
+
+              <button
+                onClick={() => { setActiveTab('classe'); setSearchQuery(''); }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                  activeTab === 'classe'
+                    ? 'bg-brand-blue text-white shadow-md'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-brand-blue hover:bg-white dark:hover:bg-slate-800'
+                }`}
+              >
+                <Video className="w-4 h-4" />
+                <span>Classe virtuelle</span>
               </button>
 
               <button
@@ -3803,6 +3816,12 @@ export default function AdminPanel({
             {activeTab === 'recrutement' && (
               <React.Suspense fallback={<div className="m-5 h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />}>
                 <AdminRecrutement />
+              </React.Suspense>
+            )}
+
+            {activeTab === 'classe' && (
+              <React.Suspense fallback={<div className="m-5 h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />}>
+                <AdminClasseVirtuelle formations={mergedFormations} />
               </React.Suspense>
             )}
 

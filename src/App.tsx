@@ -32,6 +32,7 @@ const TAB_LABELS: Record<string, string> = {
   accompagnements: 'Accompagnement',
   formations: 'Formations',
   elearning: 'E-learning',
+  classe: 'Classe virtuelle',
   realisations: 'Réalisations',
   news: 'Actualités',
   recrutement: 'Recrutement',
@@ -51,6 +52,7 @@ const ELearning = lazy(() => import('./components/elearning/ELearning'));
 const Privacy = lazy(() => import('./components/Privacy'));
 const News = lazy(() => import('./components/News'));
 const Recrutement = lazy(() => import('./components/Recrutement'));
+const ClasseVirtuelle = lazy(() => import('./components/ClasseVirtuelle'));
 const Contact = lazy(() => import('./components/Contact'));
 const Partners = lazy(() => import('./components/Partners'));
 const AdilineChatbot = lazy(() => import('./components/AdilineChatbot'));
@@ -587,6 +589,8 @@ export default function App() {
         return <News blogPosts={blogPosts} formations={formations} articleId={articleId} setArticleId={setArticleId} />;
       case 'recrutement':
         return <Recrutement setActiveTab={setActiveTab} />;
+      case 'classe':
+        return <ClasseVirtuelle setActiveTab={openTab} />;
       case 'partners':
         return <Partners partners={partners} />;
       case 'confidentialite':
