@@ -157,7 +157,7 @@ const SORTIES: Record<RaisonSortie, { titre: string; texte: string; revenir: boo
   retire: { titre: 'Vous avez été retiré de la classe', texte: "Un animateur vous a retiré de la visio. En cas d'erreur, contactez le formateur.", revenir: false },
   termine: { titre: 'La classe est terminée', texte: "L'animateur a terminé la séance pour tout le monde. Merci de votre participation.", revenir: false },
   fin: { titre: 'La séance est terminée', texte: "L'heure de fin de la séance est passée. Merci de votre participation.", revenir: false },
-  erreur: { titre: 'La connexion a échoué', texte: 'Vérifiez votre connexion internet (Wi-Fi ou 4G), puis réessayez.', revenir: true },
+  erreur: { titre: 'La connexion a échoué', texte: 'Réessayez. Si le problème continue, envoyez une capture de ce message au CICEXF.', revenir: true },
   navigateur: { titre: 'Navigateur non compatible', texte: 'Ouvrez le lien dans Chrome, Edge, Firefox ou Safari à jour (sur téléphone : Chrome ou Safari).', revenir: false }
 };
 
@@ -172,6 +172,7 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
   const [sortie, setSortie] = useState<RaisonSortie | null>(null);
+  const [detailSortie, setDetailSortie] = useState('');
   const s = seanceDuMoment(classe, maintenant);
   const etat = etatClasse(classe, maintenant);
   const ouverte = salleOuverte(classe, maintenant);
@@ -225,7 +226,7 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
             animateur={entree.animateur}
             titre={titreClasse(classe)}
             cameraAuDepart={camera}
-            onQuitter={(raison) => { setEntree(null); setSortie(raison); window.scrollTo({ top: 0 }); }}
+            onQuitter={(raison, detail) => { setEntree(null); setSortie(raison); setDetailSortie(detail || ''); window.scrollTo({ top: 0 }); }}
           />
         </Suspense>
       )}
@@ -251,9 +252,10 @@ function DetailClasse({ classe, animateur, cle, configure, decalage }: {
           {info && (
             <section className={`${carte} p-5 sm:p-6`} role="status">
               <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                <CheckCircle2 className="h-5 w-5 text-brand-emerald" /> {sortie === 'termine' && animateur ? 'Vous avez terminé la classe pour tous' : info.titre}
+                {['erreur', 'retire', 'navigateur'].includes(sortie || '') ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <CheckCircle2 className="h-5 w-5 text-brand-emerald" />} {sortie === 'termine' && animateur ? 'Vous avez terminé la classe pour tous' : info.titre}
               </h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{sortie === 'termine' && animateur ? 'Les participants ont été déconnectés. Pensez à garder la vidéo si vous avez enregistré le cours.' : info.texte}</p>
+              {sortie === 'erreur' && detailSortie && <p className="mt-2 break-words text-xs text-slate-500 dark:text-slate-400">Détail : {detailSortie}</p>}
             </section>
           )}
 

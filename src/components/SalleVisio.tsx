@@ -78,19 +78,26 @@ export default function SalleVisio({ url, token, nom, animateur, titre, cameraAu
     onQuitter(raison, detail);
   };
 
-  // Connexion à la salle
+  // Connexion à la salle. Si elle échoue pour une autre raison que la salle ou le jeton (caméra,
+  // micro, réseau), un second essai se fait sans caméra ni micro : on les allume ensuite.
   useEffect(() => {
     let annule = false;
-    (async () => {
-      if (!Daily.supportedBrowser().supported) { terminer('navigateur'); return; }
+    const connecter = async (sansAppareils: boolean): Promise<void> => {
       const ancien = Daily.getCallInstance();
       if (ancien) await ancien.destroy().catch(() => {});
       if (annule) return;
       const call = Daily.createCallObject({ subscribeToTracksAutomatically: true });
       appel.current = call;
+      let rejoint = false;
+      let erreur = '';
       const maj = () => setParticipants({ ...call.participants() });
       call
-        .on('joined-meeting', () => { setConnecte(true); maj(); })
+        .on('joined-meeting', () => {
+          rejoint = true;
+          setConnecte(true);
+          maj();
+          if (sansAppareils) setAvis('Vous êtes entré sans caméra ni micro. Allumez-les avec les boutons en bas.');
+        })
         .on('participant-joined', (e) => {
           maj();
           // Le nouveau venu apprend que le cours est enregistré
@@ -123,19 +130,30 @@ export default function SalleVisio({ url, token, nom, animateur, titre, cameraAu
         .on('camera-error', () => setAvis("Caméra ou micro bloqué : autorisez-les dans le navigateur (cadenas à gauche de l'adresse), puis rechargez la page."))
         .on('error', (e) => {
           const type = e?.error?.type;
+          erreur = [type, e?.errorMsg].filter(Boolean).join(' : ');
+          if (!rejoint) return; // échec de l'entrée : traité après join()
           const raison: RaisonSortie = prevue.current === 'termine' ? 'termine'
             : type === 'ejected' ? 'retire'
             : type === 'exp-token' || type === 'exp-room' ? 'fin'
             : 'erreur';
           terminer(raison, e?.errorMsg);
         })
-        .on('left-meeting', () => terminer(prevue.current || 'quitte'));
+        .on('left-meeting', () => { if (rejoint) terminer(prevue.current || 'quitte'); });
       try {
-        await call.join({ url, token, userName: nom, startVideoOff: !cameraAuDepart, startAudioOff: !animateur });
+        await call.join(sansAppareils
+          ? { url, token, userName: nom, startVideoOff: true, startAudioOff: true }
+          : { url, token, userName: nom, startVideoOff: !cameraAuDepart, startAudioOff: !animateur });
       } catch (err) {
-        if (!annule) terminer('erreur', (err as Error)?.message);
+        if (annule) return;
+        const detail = erreur || (err as { errorMsg?: string; message?: string })?.errorMsg || (err as Error)?.message || '';
+        console.error('Classe virtuelle : entrée impossible', detail, err);
+        if (/^(exp-token|exp-room)/.test(detail)) return terminer('fin', detail);
+        if (!sansAppareils && !/^(no-room|nbf-|not-allowed|meeting-full|ejected|end-of-life)/.test(detail)) return connecter(true);
+        terminer('erreur', detail);
       }
-    })();
+    };
+    if (!Daily.supportedBrowser().supported) terminer('navigateur');
+    else connecter(false);
     return () => {
       annule = true;
       const c = appel.current;
