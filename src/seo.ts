@@ -83,13 +83,6 @@ export const SEO_PAGES: Record<string, SeoPage> = {
     priority: 0.8,
     changefreq: 'monthly'
   },
-  classe: {
-    path: '/classe-virtuelle',
-    title: "Classe virtuelle : formations en visioconférence | CICEXF",
-    description: "Suivez les formations du CICEXF en visioconférence, en direct avec le formateur : un lien par formation, depuis un ordinateur ou un téléphone.",
-    priority: 0.7,
-    changefreq: 'weekly'
-  },
   catalogue: {
     path: '/catalogue',
     title: "Catalogue des formations : programmes et tarifs | CICEXF",

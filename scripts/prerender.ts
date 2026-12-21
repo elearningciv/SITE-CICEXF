@@ -40,19 +40,12 @@ interface Offre {
   description?: string; dossier?: string; statut?: string; publieLe?: string; majLe?: string;
 }
 
-interface ClasseVisio {
-  id: string; formation: string; titre?: string; moderateur?: string; publique?: boolean;
-  seances: { debut: string; fin: string }[];
-}
-
 interface Contenu {
   formations: Formation[];
   poles: DomainIntervention[];
   realisations: Project[];
   articles: BlogPost[];
   offres: Offre[];
-  /** Classes virtuelles shown on the site (formations en visioconférence) */
-  classes: ClasseVisio[];
   /** Date of the last change of the content managed in the administration */
   majContenu: string;
   enLigne: boolean;
@@ -125,7 +118,6 @@ async function chargerContenu(): Promise<Contenu> {
     realisations: real,
     articles,
     offres: ((c?.recrutement as Offre[]) || []).filter(o => o && o.id && o.titre),
-    classes: ((c?.classes as ClasseVisio[]) || []).filter(x => x && x.id && x.formation && Array.isArray(x.seances) && x.publique !== false),
     majContenu: c?.builtAt || new Date().toISOString(),
     enLigne: !!c
   };
@@ -196,7 +188,7 @@ const lien = (href: string, texte: string) => `<a href="${esc(href)}">${esc(text
 
 const MENU: [string, string][] = [
   ['home', 'Accueil'], ['about', 'Qui sommes-nous'], ['accompagnements', 'Accompagnement'],
-  ['formations', 'Formations'], ['elearning', 'E-learning'], ['classe', 'Classe virtuelle'], ['catalogue', 'Catalogue'],
+  ['formations', 'Formations'], ['elearning', 'E-learning'], ['catalogue', 'Catalogue'],
   ['realisations', 'Réalisations'], ['news', 'Actualités'], ['recrutement', 'Recrutement'], ['contact', 'Contact']
 ];
 
@@ -366,21 +358,15 @@ ${cartesFormations}
 <p>Première certification : cartographie et géomatique avec QGIS. D'autres parcours ouvrent au fil de l'année.</p>
 <p>${lien(TAB_PATHS.formations, 'Voir aussi les formations certifiantes en présentiel')}</p>`, 'E-learning');
 
-  // Classe virtuelle: classes with a session still to come (the application shows the up-to-date list)
-  const fuseau = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Abidjan', ...o });
-  const jourCv = fuseau({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const heureCv = fuseau({ hour: '2-digit', minute: '2-digit' });
-  const hCv = (iso: string) => heureCv.format(new Date(iso)).replace(/^0/, '').replace(':', ' h ');
-  const prochaines = c.classes
-    .map(x => ({ x, s: [...x.seances].filter(s => s && s.debut && s.fin && new Date(s.fin).getTime() > Date.now()).sort((a, b) => a.debut.localeCompare(b.debut))[0] }))
-    .filter(({ s }) => !!s)
-    .sort((a, b) => a.s.debut.localeCompare(b.s.debut));
-  ajout('classe', 'Classe virtuelle : nos formations en visioconférence', `
-<p>Suivez les formations du CICEXF en direct avec le formateur, depuis un ordinateur ou un téléphone. Chaque formation a son propre lien, valable pour toutes ses séances. C'est gratuit et sans compte à créer.</p>
-${section('Comment participer', '<ol><li>Ouvrez le lien de votre formation, reçu par WhatsApp ou par e-mail.</li><li>Écrivez votre nom et cliquez sur « Rejoindre ». La salle ouvre 15 minutes avant chaque séance.</li><li>Autorisez le micro et la caméra : le formateur vous accueille.</li></ol>')}
-${section('Prochaines classes', prochaines.length
-    ? `<ul class="pr-cartes">${prochaines.map(({ x, s }) => `<li>${lien(`${TAB_PATHS.classe}?classe=${encodeURIComponent(x.id)}`, (x.titre || '').trim() || x.formation)}<div class="pr-info">${esc(`Prochaine séance : ${jourCv.format(new Date(s.debut))}, de ${hCv(s.debut)} à ${hCv(s.fin)} (heure d'Abidjan)`)}</div>${x.moderateur ? `<p>Formateur : ${esc(x.moderateur)}</p>` : ''}</li>`).join('')}</ul>`
-    : `<p>Aucune classe virtuelle n'est prévue pour le moment. ${lien(TAB_PATHS.formations, 'Voir les formations')} · ${lien(TAB_PATHS.contact, 'Nous contacter')}</p>`)}`, 'Classe virtuelle', [], majContenu);
+  // Classe virtuelle: opened only with the link sent to the participants (out of the menu, the sitemap and the search results)
+  pages.push({
+    chemin: TAB_PATHS.classe,
+    fichier: `${TAB_PATHS.classe.slice(1)}.html`,
+    titre: 'Classe virtuelle | CICEXF',
+    description: "Classe virtuelle du CICEXF : suivez votre formation en visioconférence avec le lien reçu.",
+    robots: 'noindex, follow',
+    corps: cadre(`<h1>Classe virtuelle CICEXF</h1><p>Pour suivre votre formation en visioconférence, ouvrez le lien que le CICEXF vous a envoyé par WhatsApp ou par e-mail. La salle ouvre 15 minutes avant chaque séance.</p><p>${lien(TAB_PATHS.formations, 'Voir les formations')} · ${lien(TAB_PATHS.contact, 'Nous contacter')}</p>`, [])
+  });
 
   // Catalogue
   ajout('catalogue', 'Catalogue des formations du CICEXF', `

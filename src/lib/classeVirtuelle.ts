@@ -1,21 +1,20 @@
 import { useEffect, useState } from 'react';
 import { SITE_URL, TAB_PATHS } from '../seo';
-import { slugify } from './seoText';
-import { loadSiteContent, useSiteContent } from './siteContent';
 
 /**
- * Classe virtuelle : formations en visioconférence.
+ * Classe virtuelle : formations en visioconférence sur la plateforme du CICEXF.
  *
- * Une classe = une formation suivie en visio, avec une ou plusieurs séances (dates), un administrateur
- * et un modérateur (formateur). Un seul lien par classe, valable pour toutes ses séances.
- * La visio a lieu sur Jitsi Meet (meet.jit.si) : gratuit, sans limite de durée, sans compte pour les
- * participants. Le premier animateur qui se connecte (avec Google) devient modérateur de la salle et
- * peut donner ce rôle à l'autre animateur.
+ * L'administration programme une classe par formation (séances, administrateur, modérateur,
+ * participants) et envoie le lien aux participants (WhatsApp, e-mail, SMS…). Il n'y a pas d'onglet
+ * dans le menu : la page ne s'ouvre qu'avec ce lien. La visio se déroule dans le site (service
+ * vidéo Daily, sans logo d'un autre service) ; les animateurs peuvent enregistrer le cours.
  *
- * Les classes sont gardées dans un seul document (app_settings/classes_virtuelles : lecture libre,
- * modification par l'administration) et les visiteurs les lisent dans la copie publique du contenu
- * (fonction siteContent), sans lecture de la base.
+ * Les classes sont gardées par la fonction classeVisio (Firestore classes_visio, illisible depuis le
+ * site) : le site demande à la fonction les informations d'une classe et le jeton d'entrée dans la salle.
  */
+
+export const CLASSE_FN_URL = import.meta.env.VITE_CLASSE_FN_URL
+  || 'https://europe-west1-project-a93f5a0f-743d-4552-852.cloudfunctions.net/classeVisio';
 
 export interface SeanceVisio {
   /** Début et fin, en ISO (heure d'Abidjan = GMT) */
@@ -23,21 +22,28 @@ export interface SeanceVisio {
   fin: string;
 }
 
-export interface ClasseVirtuelle {
+export interface ParticipantInvite {
+  nom: string;
+  telephone: string;
+  email: string;
+}
+
+/** Ce que voient les participants */
+export interface ClassePublique {
   id: string;
-  /** Formation du site (identifiant) et son titre au moment de l'enregistrement */
-  formationId?: string;
   formation: string;
-  /** Titre propre à la classe (ex. « Session de janvier 2027 »), facultatif */
-  titre?: string;
+  titre: string;
   administrateur: string;
   moderateur: string;
-  consignes?: string;
-  /** Affichée dans la liste de la page Classe virtuelle (sinon : seulement par son lien) */
-  publique: boolean;
-  /** Nom de la salle Jitsi */
-  salle: string;
+  consignes: string;
   seances: SeanceVisio[];
+}
+
+/** Ce que voit l'administration */
+export interface ClasseAdmin extends ClassePublique {
+  formationId?: string;
+  participants: ParticipantInvite[];
+  cleAnimateur: string;
   creeLe?: string;
   majLe?: string;
 }
@@ -54,12 +60,12 @@ export type EtatClasse = 'en-cours' | 'ouverte' | 'a-venir' | 'terminee';
 
 const t = (iso: string) => new Date(iso).getTime();
 
-export function seancesTriees(c: ClasseVirtuelle): SeanceVisio[] {
+export function seancesTriees(c: { seances?: SeanceVisio[] }): SeanceVisio[] {
   return [...(c.seances || [])].filter(s => s && s.debut && s.fin).sort((a, b) => t(a.debut) - t(b.debut));
 }
 
 /** Séance en cours, sinon la prochaine, sinon la dernière */
-export function seanceDuMoment(c: ClasseVirtuelle, maintenant = Date.now()): SeanceVisio | null {
+export function seanceDuMoment(c: { seances?: SeanceVisio[] }, maintenant = Date.now()): SeanceVisio | null {
   const liste = seancesTriees(c);
   return liste.find(s => maintenant < t(s.fin) + PROLONGATION_MIN * MIN) || liste[liste.length - 1] || null;
 }
@@ -71,16 +77,15 @@ export function etatSeance(s: SeanceVisio, maintenant = Date.now()): EtatClasse 
   return 'a-venir';
 }
 
-export function etatClasse(c: ClasseVirtuelle, maintenant = Date.now()): EtatClasse {
+export function etatClasse(c: { seances?: SeanceVisio[] }, maintenant = Date.now()): EtatClasse {
   const s = seanceDuMoment(c, maintenant);
   return s ? etatSeance(s, maintenant) : 'terminee';
 }
 
-/** Les participants peuvent-ils entrer dans la salle maintenant ? */
-export const salleOuverte = (c: ClasseVirtuelle, maintenant = Date.now()) =>
+export const salleOuverte = (c: { seances?: SeanceVisio[] }, maintenant = Date.now()) =>
   ['en-cours', 'ouverte'].includes(etatClasse(c, maintenant));
 
-export const titreClasse = (c: ClasseVirtuelle) => (c.titre || '').trim() || c.formation;
+export const titreClasse = (c: { titre?: string; formation: string }) => (c.titre || '').trim() || c.formation;
 
 // ---------------------------------------------------------------------------------------------
 // Dates (toujours à l'heure d'Abidjan)
@@ -93,7 +98,7 @@ const fmtHeure = fmt({ hour: '2-digit', minute: '2-digit' });
 export const heureLisible = (iso: string) => fmtHeure.format(new Date(iso)).replace(/^0/, '').replace(':', ' h ');
 export const jourLisible = (iso: string) => fmtJour.format(new Date(iso));
 export const jourCourt = (iso: string) => fmtJourCourt.format(new Date(iso));
-/** « jeudi 8 janvier 2027, de 09 h 00 à 12 h 00 » */
+/** « jeudi 8 janvier 2027, de 9 h 00 à 12 h 00 » */
 export const seanceLisible = (s: SeanceVisio) => `${jourLisible(s.debut)}, de ${heureLisible(s.debut)} à ${heureLisible(s.fin)}`;
 
 /** « dans 2 jours », « dans 3 h 20 », « dans 12 min » */
@@ -113,138 +118,150 @@ export function delaiAvant(iso: string, maintenant = Date.now()): string {
 export const isoDepuisSaisie = (date: string, heure: string) => new Date(`${date}T${heure}:00Z`).toISOString();
 export const saisieDepuisIso = (iso: string) => ({ date: iso.slice(0, 10), heure: iso.slice(11, 16) });
 
-// ---------------------------------------------------------------------------------------------
-// Liens
-
-export const lienClasse = (id: string) => `${SITE_URL}${TAB_PATHS.classe}?classe=${encodeURIComponent(id)}`;
-export const lienAnimateur = (id: string) => `${lienClasse(id)}&animateur=1`;
-
-/**
- * Salle Jitsi : nom du participant et titre de la séance déjà remplis, ouverture dans le navigateur
- * (sur téléphone aussi, sans obliger à installer l'application). `application` : lien qui propose
- * l'application Jitsi Meet sur téléphone.
- */
-export function lienSalle(c: ClasseVirtuelle, nom: string, application = false): string {
-  const params = [
-    `userInfo.displayName=${encodeURIComponent(JSON.stringify(nom.trim()))}`,
-    `config.subject=${encodeURIComponent(JSON.stringify(`CICEXF · ${titreClasse(c)}`))}`
-  ];
-  if (!application) params.unshift('config.disableDeepLinking=true');
-  return `https://meet.jit.si/${encodeURIComponent(c.salle)}#${params.join('&')}`;
-}
-
-const auHasard = (n: number) => {
-  const a = new Uint8Array(n);
-  crypto.getRandomValues(a);
-  return Array.from(a, x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
-};
-
-/** Identifiant lisible dans le lien (« suivi-evaluation-k3f9 ») */
-export function nouvelIdClasse(titre: string, existants: string[]): string {
-  let base = slugify(titre);
-  if (base.length > 40) base = base.slice(0, 41).replace(/-[^-]*$/, '');
-  base = base || 'classe';
-  let id = `${base}-${auHasard(4)}`;
-  while (existants.includes(id)) id = `${base}-${auHasard(4)}`;
-  return id;
-}
-
-/** Nom de salle Jitsi difficile à deviner (une salle par classe, la même pour toutes ses séances) */
-export const nouvelleSalle = (id: string) => `CICEXF-${id}-${auHasard(8)}`;
-
-/** Lien « Ajouter à mon agenda Google » pour une séance */
-export function lienAgenda(c: ClasseVirtuelle, s: SeanceVisio): string {
-  const g = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const q = new URLSearchParams({
-    action: 'TEMPLATE',
-    text: `Classe virtuelle CICEXF : ${titreClasse(c)}`,
-    dates: `${g(s.debut)}/${g(s.fin)}`,
-    details: `Rejoindre la visioconférence : ${lienClasse(c.id)}`,
-    location: lienClasse(c.id)
-  });
-  return `https://calendar.google.com/calendar/render?${q.toString()}`;
-}
-
-/** Message prêt à envoyer sur WhatsApp */
-export function messagePartage(c: ClasseVirtuelle, animateur = false): string {
-  const s = seanceDuMoment(c);
-  const quand = s ? `\nProchaine séance : ${seanceLisible(s)}, ${MENTION_FUSEAU}.` : '';
-  return animateur
-    ? `Classe virtuelle CICEXF : ${titreClasse(c)}.${quand}\nVotre lien d'animateur : ${lienAnimateur(c.id)}`
-    : `Classe virtuelle CICEXF : ${titreClasse(c)}.${quand}\nLien pour participer : ${lienClasse(c.id)}`;
-}
-export const lienWhatsApp = (texte: string) => `https://wa.me/?text=${encodeURIComponent(texte)}`;
-
-// ---------------------------------------------------------------------------------------------
-// Données
-
-const valide = (c: any): c is ClasseVirtuelle =>
-  !!c && typeof c.id === 'string' && typeof c.salle === 'string' && Array.isArray(c.seances);
-
-/**
- * Pages publiques : classes de la copie publique du contenu (aucune lecture de la base).
- * `recherche` : classe demandée par le lien. Si elle n'est pas encore dans la copie (créée il y a
- * moins de deux minutes), elle est lue une seule fois dans la base.
- */
-export function useClassesPubliques(recherche?: string | null): { classes: ClasseVirtuelle[]; chargement: boolean; pret: boolean } {
-  const content = useSiteContent();
-  const [frais, setFrais] = useState(false);
-  const [direct, setDirect] = useState<ClasseVirtuelle[] | null>(null);
-  useEffect(() => { loadSiteContent().finally(() => setFrais(true)); }, []);
-  const copie = ((content?.classes as any[]) || []).filter(valide);
-  const absente = !!recherche && frais && !copie.some(c => c.id === recherche);
-  useEffect(() => {
-    if (!absente || direct) return;
-    let fini = false;
-    loadDoc()
-      .then(({ ref, getDoc }) => getDoc(ref))
-      .then(snap => { if (!fini) setDirect(((snap.data()?.items as any[]) || []).filter(valide)); })
-      .catch(() => { if (!fini) setDirect([]); });
-    return () => { fini = true; };
-  }, [absente, direct]);
-  const classes = direct ? [...copie, ...direct.filter(d => !copie.some(c => c.id === d.id))] : copie;
-  return { classes, chargement: !content && !frais, pret: frais && (!absente || !!direct) };
-}
-
-/** Rafraîchit l'affichage chaque minute (salle qui ouvre, séance qui commence) */
+/** Rafraîchit l'affichage (salle qui ouvre, séance qui commence) */
 export function useMaintenant(intervalle = 30000): number {
   const [maintenant, setMaintenant] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setMaintenant(Date.now()), intervalle); return () => clearInterval(id); }, [intervalle]);
   return maintenant;
 }
 
-/** Classes à afficher : celles qui ont encore une séance à venir ou en cours, de la plus proche à la plus lointaine */
-export function classesActives(classes: ClasseVirtuelle[], maintenant = Date.now()): ClasseVirtuelle[] {
-  return classes
-    .filter(c => etatClasse(c, maintenant) !== 'terminee')
-    .sort((a, b) => t(seanceDuMoment(a, maintenant)?.debut || '') - t(seanceDuMoment(b, maintenant)?.debut || ''));
+// ---------------------------------------------------------------------------------------------
+// Liens et invitations
+
+export const lienClasse = (id: string) => `${SITE_URL}${TAB_PATHS.classe}?classe=${encodeURIComponent(id)}`;
+export const lienAnimateur = (c: { id: string; cleAnimateur: string }) =>
+  `${lienClasse(c.id)}&animateur=${encodeURIComponent(c.cleAnimateur)}`;
+
+/** Message d'invitation (WhatsApp, e-mail, SMS…) */
+export function invitation(c: ClassePublique, nom = ''): string {
+  const seances = seancesTriees(c).filter(s => etatSeance(s) !== 'terminee');
+  const liste = (seances.length ? seances : seancesTriees(c)).map(s => `- ${seanceLisible(s)}`).join('\n');
+  return [
+    `Bonjour${nom ? ` ${nom}` : ''},`,
+    '',
+    `Vous êtes invité(e) à la classe virtuelle du CICEXF : ${titreClasse(c)}.`,
+    c.titre && c.titre.trim() !== c.formation ? `Formation : ${c.formation}.` : '',
+    c.moderateur ? `Formateur : ${c.moderateur}.` : '',
+    '',
+    `Séances, à l'${MENTION_FUSEAU} :`,
+    liste,
+    '',
+    'Pour participer, ouvrez ce lien depuis un ordinateur ou un téléphone :',
+    lienClasse(c.id),
+    '',
+    `La salle ouvre ${OUVERTURE_AVANT_MIN} minutes avant chaque séance. Aucun compte à créer.`,
+    '',
+    'CICEXF'
+  ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
 }
 
-const loadDoc = () => Promise.all([import('../firebase'), import('firebase/firestore')])
-  .then(([{ db }, firestore]) => ({ ref: firestore.doc(db, 'app_settings', 'classes_virtuelles'), ...firestore }));
-
-/** Administration : vue en direct du document */
-export function useClassesLive(): { classes: ClasseVirtuelle[]; pret: boolean; erreur: string } {
-  const [classes, setClasses] = useState<ClasseVirtuelle[]>([]);
-  const [pret, setPret] = useState(false);
-  const [erreur, setErreur] = useState('');
-  useEffect(() => {
-    let unsubscribe = () => {};
-    let cancelled = false;
-    loadDoc().then(({ ref, onSnapshot }) => {
-      if (cancelled) return;
-      unsubscribe = onSnapshot(
-        ref,
-        (snap) => { setClasses(((snap.data()?.items as any[]) || []).filter(valide)); setPret(true); setErreur(''); },
-        (err) => { console.error('Classes virtuelles :', err); setPret(true); setErreur('Lecture des classes impossible pour le moment.'); }
-      );
-    }).catch((err) => { console.error('Classes virtuelles :', err); setPret(true); setErreur('Lecture des classes impossible pour le moment.'); });
-    return () => { cancelled = true; unsubscribe(); };
-  }, []);
-  return { classes, pret, erreur };
+export function invitationAnimateur(c: ClasseAdmin, role: string): string {
+  const s = seanceDuMoment(c);
+  return [
+    `Bonjour, vous êtes ${role} de la classe virtuelle CICEXF : ${titreClasse(c)}.`,
+    s ? `Prochaine séance : ${seanceLisible(s)}, ${MENTION_FUSEAU}.` : '',
+    '',
+    'Votre lien d\'animateur (ne le partagez pas avec les participants) :',
+    lienAnimateur(c)
+  ].filter(Boolean).join('\n');
 }
 
-export async function enregistrerClasses(items: ClasseVirtuelle[]) {
-  const { ref, setDoc } = await loadDoc();
-  return setDoc(ref, { items, updatedAt: new Date().toISOString() });
+export const sujetInvitation = (c: ClassePublique) => `Invitation : classe virtuelle CICEXF – ${titreClasse(c)}`;
+
+/** Numéro pour WhatsApp : chiffres seulement, indicatif de la Côte d'Ivoire ajouté aux numéros à 10 chiffres commençant par 0 */
+export function numeroWhatsApp(telephone: string): string {
+  let n = telephone.replace(/[^\d+]/g, '');
+  if (n.startsWith('+')) return n.slice(1).replace(/\D/g, '');
+  if (n.startsWith('00')) return n.slice(2);
+  if (/^0\d{9}$/.test(n)) return `225${n}`;
+  return n.replace(/\D/g, '');
+}
+
+export const lienWhatsApp = (texte: string, telephone = '') =>
+  `https://wa.me/${telephone ? numeroWhatsApp(telephone) : ''}?text=${encodeURIComponent(texte)}`;
+
+export const lienEmail = (destinataires: string[], sujet: string, corps: string, copieCachee = true) => {
+  const q = [`subject=${encodeURIComponent(sujet)}`, `body=${encodeURIComponent(corps)}`];
+  if (copieCachee && destinataires.length) q.unshift(`bcc=${destinataires.map(encodeURIComponent).join(',')}`);
+  return `mailto:${copieCachee ? '' : destinataires.map(encodeURIComponent).join(',')}?${q.join('&')}`;
+};
+
+export const lienSms = (texte: string, telephones: string[] = []) => {
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const numeros = telephones.map(t => t.replace(/[^\d+]/g, '')).filter(Boolean);
+  return `sms:${numeros.join(',')}${ios ? '&' : '?'}body=${encodeURIComponent(texte)}`;
+};
+
+/** Lien « Ajouter à mon agenda Google » pour une séance */
+export function lienAgenda(c: ClassePublique, s: SeanceVisio): string {
+  const g = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const q = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `Classe virtuelle CICEXF : ${titreClasse(c)}`,
+    dates: `${g(s.debut)}/${g(s.fin)}`,
+    details: `Rejoindre la classe : ${lienClasse(c.id)}`,
+    location: lienClasse(c.id)
+  });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}
+
+/**
+ * Liste de participants collée dans l'administration : une personne par ligne
+ * (« Nom ; téléphone ; e-mail », dans n'importe quel ordre, séparés par ; , ou tabulation).
+ */
+export function lireParticipants(texte: string): ParticipantInvite[] {
+  return texte.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(ligne => {
+    const morceaux = ligne.split(/[;\t,|]+/).map(x => x.trim()).filter(Boolean);
+    let nom = ''; let telephone = ''; let email = '';
+    for (const m of morceaux) {
+      if (!email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) email = m.toLowerCase();
+      else if (!telephone && /^[+()\d][\d\s().-]{6,}$/.test(m)) telephone = m;
+      else nom = nom ? `${nom} ${m}` : m;
+    }
+    return { nom, telephone, email };
+  });
+}
+
+export const ecrireParticipants = (liste: ParticipantInvite[]) =>
+  liste.map(p => [p.nom, p.telephone, p.email].filter(Boolean).join(' ; ')).join('\n');
+
+// ---------------------------------------------------------------------------------------------
+// Fonction classeVisio
+
+async function lireReponse(res: Response) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'La classe virtuelle ne répond pas pour le moment.'), { status: res.status, data });
+  return data;
+}
+
+/** Informations d'une classe pour sa page (et vérification du lien animateur) */
+export async function chargerClasse(id: string, cleAnimateur?: string | null):
+  Promise<{ classe: ClassePublique; animateur: boolean; configure: boolean; maintenant: number }> {
+  const q = new URLSearchParams({ classe: id });
+  if (cleAnimateur) q.set('animateur', cleAnimateur);
+  return lireReponse(await fetch(`${CLASSE_FN_URL}?${q}`, { signal: AbortSignal.timeout(20000) }));
+}
+
+/** Jeton d'entrée dans la salle vidéo */
+export async function entrerDansLaSalle(id: string, nom: string, cleAnimateur?: string | null):
+  Promise<{ url: string; token: string; animateur: boolean; finAcces: number }> {
+  return lireReponse(await fetch(CLASSE_FN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'entrer', classe: id, nom, animateur: cleAnimateur || undefined }),
+    signal: AbortSignal.timeout(30000)
+  }));
+}
+
+/** Administration : appel authentifié (compte administrateur connecté) */
+export async function appelAdmin<T = any>(action: string, donnees: Record<string, unknown> = {}): Promise<T> {
+  const { auth } = await import('../firebaseAuth');
+  const jeton = await auth.currentUser?.getIdToken();
+  if (!jeton) throw new Error('Connexion administrateur requise. Reconnectez-vous, puis réessayez.');
+  return lireReponse(await fetch(CLASSE_FN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+    body: JSON.stringify({ action, ...donnees }),
+    signal: AbortSignal.timeout(30000)
+  }));
 }

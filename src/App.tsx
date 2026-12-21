@@ -454,7 +454,8 @@ export default function App() {
         chemin: path,
         titre: activeTab === 'admin' ? 'Administration | CICEXF' : `${TAB_LABELS[activeTab] || 'CICEXF'} | CICEXF`,
         description: SEO_PAGES.home.description,
-        robots: activeTab === 'admin' ? 'noindex, nofollow' : undefined
+        // The virtual class opens only with the link sent to the participants
+        robots: activeTab === 'admin' ? 'noindex, nofollow' : activeTab === 'classe' ? 'noindex, follow' : undefined
       });
     }
   }, [activeTab]);

@@ -12,6 +12,9 @@ exports.adilineChat = require('./adiline').adilineChat;
 exports.recrutementCandidature = require('./recrutement').recrutementCandidature;
 exports.recrutementOffreLue = require('./recrutement').recrutementOffreLue;
 
+// Classe virtuelle : visio des formations sur la plateforme du CICEXF (service vidéo Daily)
+exports.classeVisio = require('./classeVisio').classeVisio;
+
 // E-learning : correction des quiz et examens, progression et certificats des apprenants
 exports.elearning = require('./elearning').elearning;
 

@@ -30,16 +30,14 @@ const DIRTY_PATH = 'site/dirty.json';
 const LOCK_PATH = 'site/lock.json';
 const FILES_DIR = 'site/files/';
 const COLLECTIONS = ['formations', 'accompagnements', 'realisations', 'blog_posts', 'partners'];
-const SETTINGS_DOCS = ['deleted_items', 'testimonials', 'catalogue', 'classes_virtuelles'];
+const SETTINGS_DOCS = ['deleted_items', 'testimonials', 'catalogue'];
 /** data: URLs shorter than this (tiny icons) stay in the document */
 const MIN_EXTERNAL_CHARS = 2048;
 /** Changes made within this delay are grouped into a single rebuild */
 const DEBOUNCE_MS = 8000;
 /** Format of the public copy: a copy written by an older version of this function is rebuilt once
- *  (2 = offres de recrutement ajoutées, 3 = classes virtuelles ajoutées) */
-const CONTENT_FORMAT = 3;
-/** Classes virtuelles kept in the public copy after their last session (then only in the administration) */
-const CLASSES_KEEP_MS = 30 * 24 * 3600 * 1000;
+ *  (2 = offres de recrutement ajoutées, 4 = classes virtuelles retirées : elles ne sont plus publiques) */
+const CONTENT_FORMAT = 4;
 
 if (!getApps().length) initializeApp();
 const db = getFirestore(DATABASE_ID);
@@ -174,9 +172,6 @@ async function rebuild(reason) {
     partners: del.deletedPartnerIds || []
   };
   content.testimonials = serialize(((settings.testimonials || {}).items || []).filter((t) => t && t.text));
-  // Classes virtuelles (formations en visioconférence) : celles qui ne sont pas terminées depuis plus de 30 jours
-  content.classes = serialize(((settings.classes_virtuelles || {}).items || []).filter((c) => c && c.id && c.salle
-    && Array.isArray(c.seances) && c.seances.some((x) => x && Date.parse(x.fin) > started - CLASSES_KEEP_MS)));
   const cat = settings.catalogue;
   content.catalogue = cat && cat.chunkCount > 0 && (await ensureCataloguePdf(cat))
     ? { name: cat.name, size: cat.size, mimeType: cat.mimeType || 'application/pdf', chunkCount: cat.chunkCount, version: cat.version, updatedAt: cat.updatedAt }

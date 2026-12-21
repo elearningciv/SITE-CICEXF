@@ -97,11 +97,6 @@ export default function Footer({
                 </a>
               </li>
               <li>
-                <a href={TAB_PATHS.classe} onClick={lienInterne(() => handleLinkClick('classe'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
-                  Classe virtuelle
-                </a>
-              </li>
-              <li>
                 <a href={TAB_PATHS.realisations} onClick={lienInterne(() => handleLinkClick('realisations'))} className="inline-block text-white hover:text-yellow-300 hover:translate-x-0.5 transition-all duration-150 text-left cursor-pointer">
                   Nos Réalisations
                 </a>
