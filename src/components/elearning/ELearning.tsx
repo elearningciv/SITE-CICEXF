@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Award, BadgeCheck, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock, Download, GraduationCap, Library, Loader2, Lock, LogOut, PauseCircle, Play, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Award, BadgeCheck, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock, Download, FolderUp, GraduationCap, Library, Loader2, Lock, LogOut, PauseCircle, Play, Search, ShieldCheck, UserRound } from 'lucide-react';
 import {
   CATALOG, COMING_SOON, PASS, courseStatus, isExam, loadCourse, passOf, statsLine, stepQuestionCount,
   type Course, type CourseMeta, type CourseStatus, type CourseStep
@@ -13,12 +13,14 @@ import { hasPractice, PRACTICE_WEIGHTS, PRACTICE_PASS } from '../../data/elearni
 
 const ElearningPlayer = lazy(() => import('./ElearningPlayer'));
 const PracticeView = lazy(() => import('./PracticeView'));
+const DepotExercice = lazy(() => import('./DepotExercice'));
 
 /**
  * E-learning tab (/e-learning): free online certifications built on the CICEXF themes.
  * Views are kept in the URL hash: #inscription (account), #connexion, #espace, #certifications,
  * #inscrire/<course>, #parcours/<course>, #etape/<course>/<step>, #certificat/<course>, #verifier/<n°>,
- * #pratique/<course>[/<exercise>] (practical work of the courses that have some).
+ * #pratique/<course>[/<exercise>] (practical work of the courses that have some),
+ * #depot and #depot/<exercice> (ZIP files sent by the participants of the training sessions, no account).
  */
 
 const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-brand-emerald hover:bg-brand-emerald-dark disabled:opacity-50 text-white px-5 py-3 font-extrabold text-sm transition-colors';
@@ -35,6 +37,7 @@ function parseRoute(route: string): { view: string; courseId?: string; stepId?: 
   if (view === 'etape') return b ? { view, courseId: a, stepId: b } : { view, courseId: DEFAULT_COURSE, stepId: a };
   if (view === 'parcours' || view === 'certificat' || view === 'inscrire') return { view, courseId: a || DEFAULT_COURSE };
   if (view === 'pratique') return { view, courseId: a || DEFAULT_COURSE, stepId: b };
+  if (view === 'depot') return { view, stepId: a };
   return { view: route.startsWith('verifier') ? 'verifier' : view };
 }
 
@@ -121,6 +124,16 @@ export default function ELearning() {
     return () => { live = false; };
   }, [session]);
 
+  // Exercises of the training sessions: opened with the link sent to the participants, without an account
+  if (view === 'depot') {
+    return (
+      <Shell bar={<SousOnglets actif="depot" go={go} />}>
+        <Suspense fallback={<p className="flex justify-center py-24"><Loader2 className="w-5 h-5 animate-spin" /></p>}>
+          <DepotExercice id={stepId || ''} go={go} profil={profile} />
+        </Suspense>
+      </Shell>
+    );
+  }
   if (loadError) return (
     <Shell>
       <div className="py-16 text-center">
@@ -152,7 +165,14 @@ export default function ELearning() {
   const noteOf = (id: string) => (reviewer && statusOf(id) !== 'open' ? 'Fermée au public : visible en mode contrôle administrateur' : undefined);
   const finishedCourse = (id: string) => stepCleared(progressOf(id), 'FINAL', passOf(metaOf(id)));
   const mySpace = CATALOG.filter((c) => isEnrolled(c.id) && (statusOf(c.id) !== 'deleted' || finishedCourse(c.id)));
-  const bar = signedIn ? <LearnerBar api={api} profile={profile!} go={go} /> : null;
+  // Sub-tabs on the entry pages only (a course in progress keeps the whole screen)
+  const entree = !courseId && !['inscription', 'connexion', 'profil'].includes(view);
+  const bar = (
+    <>
+      {entree && <SousOnglets actif="certifications" go={go} />}
+      {signedIn && <LearnerBar api={api} profile={profile!} go={go} />}
+    </>
+  );
   const shell = (children: ReactNode, wide?: boolean) => <Shell simulated={api.simulated} bar={bar} wide={wide}>{children}</Shell>;
   const spinner = shell(<p className="flex justify-center items-center gap-2 py-24 text-slate-500"><Loader2 className="w-5 h-5 animate-spin" /> Chargement du parcours…</p>);
 
@@ -248,6 +268,24 @@ export default function ELearning() {
 
   const startFor = (id: string) => (!signedIn ? 'inscription' : isEnrolled(id) ? `parcours/${id}` : `inscrire/${id}`);
   return shell(<HomeView metas={openMetas} noteOf={noteOf} signedIn={signedIn} go={go} startFor={startFor} isEnrolled={isEnrolled} />);
+}
+
+/** Sub-tabs of the e-learning: online certifications, exercises to hand in */
+function SousOnglets({ actif, go }: { actif: 'certifications' | 'depot'; go: (h: string) => void }) {
+  const onglets = [
+    { id: 'certifications', vers: '', titre: 'Certifications en ligne', icon: GraduationCap },
+    { id: 'depot', vers: 'depot', titre: 'Déposer un exercice', icon: FolderUp }
+  ];
+  return (
+    <nav aria-label="E-learning" className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-4 dark:border-slate-800">
+      {onglets.map(({ id, vers, titre, icon: Icon }) => (
+        <button key={id} onClick={() => go(vers)} aria-current={actif === id ? 'page' : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold cursor-pointer ${actif === id ? 'bg-brand-blue text-white' : 'text-slate-700 ring-1 ring-slate-300 hover:bg-white dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800'}`}>
+          <Icon className="h-4 w-4" />{titre}
+        </button>
+      ))}
+    </nav>
+  );
 }
 
 /** A certification that is closed (or no longer offered) cannot be joined */

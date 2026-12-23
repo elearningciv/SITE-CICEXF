@@ -3830,7 +3830,7 @@ export default function AdminPanel({
             {activeTab === 'factures' && <AdminInvoices formations={mergedFormations} />}
 
             {activeTab === 'discussions' && <AdminConversations />}
-            {activeTab === 'elearning' && <AdminLearners />}
+            {activeTab === 'elearning' && <AdminLearners formations={mergedFormations} />}
 
           </div>
 

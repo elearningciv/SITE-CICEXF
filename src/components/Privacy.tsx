@@ -60,6 +60,10 @@ const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
           Chaque certificat porte un numéro unique. En saisissant ce numéro sur le site, toute personne peut vérifier son authenticité :
           seuls s'affichent alors le nom du titulaire, l'intitulé de la certification et les dates.
         </p>
+        <p>
+          Si vous déposez un exercice de formation, le site enregistre vos nom, prénom, adresse e-mail, téléphone et le fichier envoyé.
+          Ils servent seulement à suivre et corriger votre travail ; seuls le cabinet et votre formateur y ont accès.
+        </p>
       </>
     )
   },

@@ -1,17 +1,19 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { collection, collectionGroup, getDocs, Timestamp } from 'firebase/firestore';
-import { Archive, Award, Ban, ClipboardList, Download, ExternalLink, GraduationCap, Loader2, PauseCircle, PlayCircle, RefreshCw, Search, Trash2, Users } from 'lucide-react';
+import { Archive, Award, Ban, ClipboardList, Download, ExternalLink, FolderUp, GraduationCap, Loader2, PauseCircle, PlayCircle, RefreshCw, Search, Trash2, Users } from 'lucide-react';
 import { db } from '../firebase';
 import { CATALOG, PASS, courseStatus, passOf, type CourseStatus } from '../data/elearning';
 import { hasPractice } from '../data/elearning/practice';
 
 // Practical work of one learner (answers, note, mid-term report), loaded only when opened
 const AdminPractice = lazy(() => import('./AdminPractice'));
+// Exercises handed in as ZIP files by the participants of the training sessions
+const AdminExercices = lazy(() => import('./AdminExercices'));
 const PracticeFollowUp = lazy(() => import('./AdminPractice').then((m) => ({ default: m.PracticeFollowUp })));
 import { setCourseStatus, useCourseStatuses } from '../lib/elearningCourses';
 import type { Certificate } from '../lib/elearningApi';
 
-/** Admin tab "E-learning": learners and their progress, opening of the certifications, archive of all certificates */
+/** Admin tab "E-learning": learners and their progress, exercises to hand in, opening of the certifications, archive of all certificates */
 
 interface Learner {
   uid: string;
@@ -28,7 +30,7 @@ interface IssuedCertificate {
 
 const fmt = (t?: Timestamp) => (t ? t.toDate().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
-export default function AdminLearners() {
+export default function AdminLearners({ formations }: { formations: any[] }) {
   const [learners, setLearners] = useState<Learner[]>([]);
   const [progress, setProgress] = useState<Map<string, LearnerProgress>>(new Map());
   const [certificates, setCertificates] = useState<IssuedCertificate[]>([]);
@@ -38,7 +40,7 @@ export default function AdminLearners() {
   const [warning, setWarning] = useState('');
   const [search, setSearch] = useState('');
   const [reload, setReload] = useState(0);
-  const [section, setSection] = useState<'learners' | 'practice' | 'courses' | 'archive'>('learners');
+  const [section, setSection] = useState<'learners' | 'exercices' | 'practice' | 'courses' | 'archive'>('learners');
   const [practiceOf, setPracticeOf] = useState<{ uid: string; name: string; courseId: string } | null>(null);
 
   useEffect(() => {
@@ -125,19 +127,12 @@ export default function AdminLearners() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  if (loading) return <p className="flex items-center gap-2 py-12 justify-center text-slate-500"><Loader2 className="w-5 h-5 animate-spin" /> Chargement des apprenants…</p>;
-  if (error) return (
-    <div className="py-12 text-center">
-      <p className="max-w-2xl mx-auto font-bold text-brand-emerald">{error}</p>
-      <button onClick={() => setReload((n) => n + 1)} className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-blue text-white text-sm font-bold"><RefreshCw className="w-4 h-4" />Réessayer</button>
-    </div>
-  );
-
   const tabs = [
     { id: 'learners' as const, label: 'Apprenants', icon: Users },
+    { id: 'exercices' as const, label: 'Exercices à déposer', icon: FolderUp },
     { id: 'practice' as const, label: 'Suivi des travaux pratiques', icon: ClipboardList },
     { id: 'courses' as const, label: 'Certifications (ouverture)', icon: GraduationCap },
-    { id: 'archive' as const, label: `Archives des certificats (${certificates.length})`, icon: Archive }
+    { id: 'archive' as const, label: `Archives des certificats${loading ? '' : ` (${certificates.length})`}`, icon: Archive }
   ];
   const nav = (
     <div className="flex flex-wrap gap-2" role="tablist">
@@ -149,6 +144,21 @@ export default function AdminLearners() {
       ))}
     </div>
   );
+  if (section === 'exercices') return (
+    <div className="space-y-5">{nav}
+      <Suspense fallback={<p className="flex items-center gap-2 py-8 text-slate-500"><Loader2 className="w-5 h-5 animate-spin" />Chargement…</p>}>
+        <AdminExercices formations={formations} />
+      </Suspense>
+    </div>
+  );
+  if (loading) return <div className="space-y-5">{nav}<p className="flex items-center gap-2 py-12 justify-center text-slate-500"><Loader2 className="w-5 h-5 animate-spin" /> Chargement des apprenants…</p></div>;
+  if (error) return (
+    <div className="space-y-5">{nav}<div className="py-12 text-center">
+      <p className="max-w-2xl mx-auto font-bold text-brand-emerald">{error}</p>
+      <button onClick={() => setReload((n) => n + 1)} className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-blue text-white text-sm font-bold"><RefreshCw className="w-4 h-4" />Réessayer</button>
+    </div></div>
+  );
+
   const warn = warning ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-900">{warning} <button onClick={() => setReload((n) => n + 1)} className="underline">Réessayer</button></p> : null;
   if (section === 'practice') return (
     <div className="space-y-5">{nav}{warn}
