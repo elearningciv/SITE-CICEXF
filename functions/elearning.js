@@ -256,11 +256,14 @@ const publicAccess = (d) => ({
   messages: (d.messages || []).map((m) => ({ id: m.id, text: m.text, at: toIso(m.at) })),
   messagesReadAt: toIso(d.messagesReadAt)
 });
+// Une formation (courseId) ou toutes les formations du participant (all). Un message envoyé pour toutes est le même
+// (même identifiant) dans chaque inscription : le participant le voit une fois, et le supprimer l'enlève partout.
 async function handleBlock({ email, email_verified: verified }, body) {
   if (!verified || !ADMINS.includes(email)) return [403, { error: 'Accès réservé aux administrateurs' }];
-  const { uid, courseId, blocked, deleteMessage } = body;
+  const { uid, courseId, all, blocked, deleteMessage } = body;
   const text = typeof body.message === 'string' ? body.message.trim() : '';
-  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || typeof courseId !== 'string' || !/^[a-z0-9-]{3,60}$/.test(courseId)
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)
+    || (all === undefined ? typeof courseId !== 'string' || !/^[a-z0-9-]{3,60}$/.test(courseId) : all !== true || courseId !== undefined)
     || !['boolean', 'undefined'].includes(typeof blocked) || !['string', 'undefined'].includes(typeof body.message)
     || (deleteMessage !== undefined && (typeof deleteMessage !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(deleteMessage)))
     || (blocked === undefined && !text && !deleteMessage)) {
@@ -268,22 +271,32 @@ async function handleBlock({ email, email_verified: verified }, body) {
   }
   if (text.length > MESSAGE_MAX) return [400, { error: `Le message est trop long (${MESSAGE_MAX} caractères au plus).` }];
   return db.runTransaction(async (tx) => {
-    const ref = enrollmentRef(uid, courseId);
-    const [enrollment, progress] = await Promise.all([tx.get(ref), tx.get(progressRef(uid, courseId))]);
-    if (!enrollment.exists && !progress.exists) return [404, { error: "Ce participant n'est pas inscrit à cette formation." }];
+    const read = async (name) => (all || deleteMessage
+      ? (await tx.get(db.collection(`learners/${uid}/${name}`))).docs
+      : [await tx.get(db.doc(`learners/${uid}/${name}/${courseId}`))].filter((d) => d.exists));
+    const [enrolled, started] = await Promise.all([read('enrollments'), read('progress')]);
     const now = Timestamp.now();
-    const prev = enrollment.exists ? enrollment.data() : {};
-    // Message supprimé par l'administrateur : il disparaît aussi chez l'apprenant (déjà supprimé : rien ne change)
-    const kept = (prev.messages || []).filter((m) => m.id !== deleteMessage);
-    const update = {
-      courseId,
-      // Parcours commencé avant la création des inscriptions
-      ...(enrollment.exists ? {} : { enrolledAt: progress.data().startedAt || now }),
-      ...(blocked === undefined ? {} : { blocked, blockedAt: blocked ? now : null }),
-      ...(text || deleteMessage ? { messages: [...kept, ...(text ? [{ id: crypto.randomUUID(), text, at: now }] : [])].slice(-MESSAGES_KEPT) } : {})
-    };
-    tx.set(ref, update, { merge: true });
-    return [200, publicAccess({ ...prev, ...update })];
+    const known = new Map(enrolled.map((d) => [d.id, { prev: d.data(), base: {} }]));
+    // Parcours commencé avant la création des inscriptions
+    for (const p of started) if (!known.has(p.id)) known.set(p.id, { prev: {}, base: { courseId: p.id, enrolledAt: p.data().startedAt || now } });
+    if (all && !known.size) return [404, { error: "Ce participant n'est inscrit à aucune formation." }];
+    if (!all && !known.has(courseId)) return [404, { error: "Ce participant n'est pas inscrit à cette formation." }];
+    const message = text ? { id: crypto.randomUUID(), text, at: now } : null;
+    const courses = {};
+    for (const [id, { prev, base }] of known) {
+      const target = all || id === courseId;
+      const kept = (prev.messages || []).filter((m) => m.id !== deleteMessage);
+      const removed = kept.length !== (prev.messages || []).length;
+      if (!target && !removed) continue;
+      const update = {
+        // Déjà dans cet état : la date du premier blocage est gardée
+        ...(target && blocked !== undefined && (prev.blocked === true) !== blocked ? { blocked, blockedAt: blocked ? now : null } : {}),
+        ...(removed || (target && message) ? { messages: [...kept, ...(target && message ? [message] : [])].slice(-MESSAGES_KEPT) } : {})
+      };
+      if (Object.keys(update).length) tx.set(enrollmentRef(uid, id), { ...base, ...update }, { merge: true });
+      courses[id] = publicAccess({ ...prev, ...update });
+    }
+    return [200, { ...(all ? {} : courses[courseId]), courses }];
   });
 }
 

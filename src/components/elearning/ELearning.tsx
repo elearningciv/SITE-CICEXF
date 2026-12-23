@@ -164,7 +164,8 @@ export default function ELearning() {
   const setProgressFor = (id: string, p: Progress) => setProgressMap((m) => ({ ...m, [id]: p }));
   const setDraftFor = (id: string, d: Draft | null) => setDraftMap((m) => ({ ...m, [id]: d }));
   const signedIn = !!session && !!profile;
-  const unread = (Object.values(enrollments) as Enrollment[]).reduce((n, e) => n + unreadMessages(e).length, 0);
+  // A message about all the certifications is in each registration, with the same id: it counts once
+  const unread = new Set((Object.values(enrollments) as Enrollment[]).flatMap((e) => unreadMessages(e).map((m) => m.id))).size;
   // Registered: confirmed registration (or a course already started before registrations existed)
   const isEnrolled = (id: string) => reviewer || !!enrollments[id] || Object.keys(progressOf(id).scores).length > 0 || !!draftOf(id);
   const isBlocked = (id: string) => !!enrollments[id]?.blocked;
@@ -537,7 +538,10 @@ function MessagesView({ api, enrollments, go, onRead }: {
   api: ElearningApi; enrollments: Record<string, Enrollment>; go: (h: string) => void; onRead: (courseIds: string[], at: string) => void;
 }) {
   const list = Object.values(enrollments) as Enrollment[];
-  const messages = list.flatMap((e) => (e.messages || []).map((m) => ({ ...m, courseId: e.courseId }))).sort((a, b) => b.at.localeCompare(a.at));
+  // One line per message, with every certification it is about
+  const byId = new Map<string, { id: string; text: string; at: string; courseIds: string[] }>();
+  for (const e of list) for (const m of e.messages || []) byId.set(m.id, { ...m, courseIds: [...(byId.get(m.id)?.courseIds || []), e.courseId] });
+  const messages = [...byId.values()].sort((a, b) => b.at.localeCompare(a.at));
   // What was unread keeps its « Nouveau » mark while the inbox stays open
   const [fresh, setFresh] = useState<string[]>([]);
   const pending = list.filter((e) => unreadMessages(e).length);
@@ -563,7 +567,7 @@ function MessagesView({ api, enrollments, go, onRead }: {
                 <span>{new Date(m.at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                 {fresh.includes(m.id) && <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-800 dark:bg-red-950/60 dark:text-red-300">Nouveau</span>}
               </p>
-              <p className="mt-1 text-sm font-bold text-brand-blue dark:text-sky-300">{metaOf(m.courseId)?.title || 'Formation'}</p>
+              <ul className="mt-1 text-sm font-bold text-brand-blue dark:text-sky-300">{m.courseIds.map((id) => <li key={id}>{m.courseIds.length > 1 ? '• ' : ''}{metaOf(id)?.title || 'Formation'}</li>)}</ul>
               <p className="mt-2 whitespace-pre-line break-words text-slate-800 dark:text-slate-200">{m.text}</p>
             </li>
           ))}

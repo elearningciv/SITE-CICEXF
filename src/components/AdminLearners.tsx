@@ -11,7 +11,7 @@ const AdminPractice = lazy(() => import('./AdminPractice'));
 const AdminExercices = lazy(() => import('./AdminExercices'));
 const PracticeFollowUp = lazy(() => import('./AdminPractice').then((m) => ({ default: m.PracticeFollowUp })));
 import { setCourseStatus, useCourseStatuses, type LearnerAccess } from '../lib/elearningCourses';
-import AdminAcces from './AdminAcces';
+import AdminAcces, { AdminAccesTout } from './AdminAcces';
 import { noteText, type Certificate } from '../lib/elearningApi';
 
 /** Admin tab "E-learning": learners and their progress, exercises to hand in, opening of the certifications, archive of all certificates */
@@ -101,6 +101,10 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
     }).finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
   }, [reload]);
+
+  // New state of the certifications blocked, restored or written about
+  const accessChanged = (uid: string) => (changed: Record<string, LearnerAccess>) =>
+    setAccess((m) => new Map([...m, ...Object.entries(changed).map(([id, a]) => [`${uid}/${id}`, a] as [string, LearnerAccess])]));
 
   // One line per certification the learner registered for (or started)
   const rows = useMemo(() => learners.map((l) => {
@@ -220,7 +224,9 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
             <tbody>
               {filtered.map(({ l, courses }) => (
                 <tr key={l.uid} className="border-t border-slate-100 dark:border-slate-800 align-top">
-                  <td className="p-3 font-bold text-slate-900 dark:text-white">{l.nom.toLocaleUpperCase('fr-FR')} {l.prenom}<div className="text-xs font-normal text-slate-500">{l.pays}</div></td>
+                  <td className="p-3 min-w-[170px] font-bold text-slate-900 dark:text-white">{l.nom.toLocaleUpperCase('fr-FR')} {l.prenom}<div className="text-xs font-normal text-slate-500">{l.pays}</div>
+                    {courses.length > 0 && <AdminAccesTout uid={l.uid} name={`${l.prenom} ${l.nom.toLocaleUpperCase('fr-FR')}`} courses={courses.map((c) => ({ title: c.meta.title, blocked: c.isBlocked }))} onChange={accessChanged(l.uid)} />}
+                  </td>
                   <td className="p-3"><a href={`mailto:${l.email}`} className="text-brand-blue dark:text-sky-300 break-all">{l.email}</a><div className="text-xs">{l.telephone}</div></td>
                   <td className="p-3 text-xs text-slate-600 dark:text-slate-300">{l.formation}{l.niveau ? ` · ${l.niveau}` : ''}<br />{l.activite} · {l.experience}</td>
                   <td className="p-3 whitespace-nowrap">{fmt(l.createdAt)}</td>
@@ -238,7 +244,7 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
                         <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><i className="block h-full bg-brand-blue" style={{ width: `${(done / meta.steps.length) * 100}%` }} /></div>
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{done}/{meta.steps.length} étapes{p && current ? ` · en cours : ${current.title.split(' : ')[0]}${p.scores?.[current.id] !== undefined ? ` (${p.scores[current.id]} %)` : ''}` : !p ? ' · pas commencé' : ''}{enrolledOn ? ` · inscrit le ${fmt(enrolledOn)}` : ''}</div>
                         <AdminAcces uid={l.uid} name={`${l.prenom} ${l.nom.toLocaleUpperCase('fr-FR')}`} courseId={meta.id} title={meta.title} access={access.get(key)}
-                          onChange={(a) => setAccess((m) => new Map(m).set(key, a))} />
+                          onChange={accessChanged(l.uid)} />
                       </div>
                     ))}
                   </td>
