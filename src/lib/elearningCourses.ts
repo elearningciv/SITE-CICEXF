@@ -26,17 +26,26 @@ export function useCourseStatuses() {
 export const setCourseStatus = (courseId: string, status: CourseStatus) =>
   setDoc(doc(db, 'elearning_courses', courseId), { status, updatedAt: serverTimestamp() });
 
-/** Blocks (or restores) the access of a learner to a certification; the progress is kept. Returns the date of the blocking. */
-export async function setLearnerBlocked(uid: string, courseId: string, blocked: boolean): Promise<Date | null> {
+/** Access of a learner to a certification, and the messages the administrator sent about it */
+export interface LearnerAccess { blocked: boolean; blockedAt: Date | null; messages: { id: string; text: string; at: Date }[]; readAt: Date | null }
+export const MESSAGE_MAX = 2000;
+
+/** Blocks or restores the access of a learner to a certification (the progress is kept) and/or writes to the learner's inbox */
+export async function setLearnerAccess(uid: string, courseId: string, change: { blocked?: boolean; message?: string }): Promise<LearnerAccess> {
   const { auth } = await import('../firebaseAuth');
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Connexion administrateur requise. Reconnectez-vous, puis réessayez.');
   const res = await fetch(ELEARNING_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ action: 'block', uid, courseId, blocked })
+    body: JSON.stringify({ action: 'block', uid, courseId, ...change })
   }).catch(() => { throw new Error('Connexion réseau indisponible. Vérifiez votre accès Internet.'); });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Opération impossible pour le moment. Réessayez.');
-  return data.blockedAt ? new Date(data.blockedAt) : null;
+  return {
+    blocked: !!data.blocked,
+    blockedAt: data.blockedAt ? new Date(data.blockedAt) : null,
+    messages: (data.messages || []).map((m: { id: string; text: string; at: string }) => ({ ...m, at: new Date(m.at) })),
+    readAt: data.messagesReadAt ? new Date(data.messagesReadAt) : null
+  };
 }

@@ -65,7 +65,13 @@ export interface Enrollment {
   courseId: string; enrolledAt: string;
   /** Access to this certification blocked by the administrator (enforced by the server) */
   blocked?: boolean;
+  /** Messages of the CICEXF about this certification (inbox of the learner), oldest first */
+  messages?: LearnerMessage[];
+  messagesReadAt?: string;
 }
+export interface LearnerMessage { id: string; text: string; at: string }
+/** Messages received since the inbox was last opened */
+export const unreadMessages = (e: Enrollment) => (e.messages || []).filter((m) => !e.messagesReadAt || m.at > e.messagesReadAt);
 /** A chapter or exam in progress, saved so that the learner can resume it later (on any device) */
 export interface Draft {
   stepId: string;
@@ -94,6 +100,8 @@ export interface ElearningApi {
   enroll(courseId: string): Promise<Enrollment>;
   /** Follows the registration while the course is open: a blocked learner leaves the course at once */
   watchEnrollment(courseId: string, cb: (e: Enrollment) => void): () => void;
+  /** The learner opened the inbox: messages of these certifications are read. Returns the date kept by the server. */
+  markMessagesRead(courseIds: string[]): Promise<string>;
   getDraft(courseId: string): Promise<Draft | null>;
   /** Saved at once in this browser, and in the account a moment later */
   saveDraft(courseId: string, draft: Draft): void;
@@ -225,7 +233,9 @@ async function createFirebaseApi(): Promise<ElearningApi> {
   const { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } = authMod;
   const { doc, getDoc, getDocs, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp } = fs;
   const enrollmentOf = (courseId: string, d: Record<string, any>): Enrollment =>
-    ({ courseId, enrolledAt: toIso(d.enrolledAt) || '', ...(d.blocked === true ? { blocked: true } : {}) });
+    ({ courseId, enrolledAt: toIso(d.enrolledAt) || '', ...(d.blocked === true ? { blocked: true } : {}),
+      ...(d.messages?.length ? { messages: d.messages.map((m: any) => ({ id: m.id, text: m.text, at: toIso(m.at) || '' })) } : {}),
+      ...(d.messagesReadAt ? { messagesReadAt: toIso(d.messagesReadAt) || '' } : {}) });
   const draftTimers: Record<string, ReturnType<typeof setTimeout>> = {};
   const draftRef = (uid: string, courseId: string) => doc(learnerDb, 'learners', uid, 'drafts', courseId);
   const practiceRef = (uid: string, courseId: string) => doc(learnerDb, 'learners', uid, 'practice', courseId);
@@ -329,6 +339,7 @@ async function createFirebaseApi(): Promise<ElearningApi> {
         (snap) => { if (snap.exists()) cb(enrollmentOf(courseId, snap.data({ serverTimestamps: 'estimate' }))); },
         (e) => console.warn('Inscription non suivie :', e?.code));
     },
+    markMessagesRead: (courseIds) => call<{ readAt: string }>({ action: 'messagesRead', courseIds }).then((r) => r.readAt),
     async enroll(courseId) {
       const u = learnerAuth.currentUser;
       if (!u) throw new ElearningError('Session expirée. Reconnectez-vous.');

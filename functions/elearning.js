@@ -244,26 +244,54 @@ async function handleCertificate(uid, email, courseId) {
     });
 }
 
-// Administration : bloquer ou débloquer l'accès d'un apprenant à une certification (sa progression est conservée)
+// Administration : bloquer ou débloquer l'accès d'un apprenant à une certification (sa progression est conservée),
+// avec un message éventuel, ou lui écrire seulement. Les messages sont gardés dans l'inscription : l'apprenant les lit
+// dans la messagerie de son espace.
+const MESSAGE_MAX = 2000;
+const MESSAGES_KEPT = 50;
+const publicAccess = (d) => ({
+  blocked: d.blocked === true,
+  blockedAt: d.blocked === true ? toIso(d.blockedAt) : null,
+  messages: (d.messages || []).map((m) => ({ id: m.id, text: m.text, at: toIso(m.at) })),
+  messagesReadAt: toIso(d.messagesReadAt)
+});
 async function handleBlock({ email, email_verified: verified }, body) {
   if (!verified || !ADMINS.includes(email)) return [403, { error: 'Accès réservé aux administrateurs' }];
   const { uid, courseId, blocked } = body;
-  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || typeof courseId !== 'string' || !/^[a-z0-9-]{3,60}$/.test(courseId) || typeof blocked !== 'boolean') {
+  const text = typeof body.message === 'string' ? body.message.trim() : '';
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || typeof courseId !== 'string' || !/^[a-z0-9-]{3,60}$/.test(courseId)
+    || !['boolean', 'undefined'].includes(typeof blocked) || !['string', 'undefined'].includes(typeof body.message) || (blocked === undefined && !text)) {
     return [400, { error: 'Demande incomplète' }];
   }
+  if (text.length > MESSAGE_MAX) return [400, { error: `Le message est trop long (${MESSAGE_MAX} caractères au plus).` }];
   return db.runTransaction(async (tx) => {
     const ref = enrollmentRef(uid, courseId);
     const [enrollment, progress] = await Promise.all([tx.get(ref), tx.get(progressRef(uid, courseId))]);
     if (!enrollment.exists && !progress.exists) return [404, { error: "Ce participant n'est pas inscrit à cette formation." }];
     const now = Timestamp.now();
-    tx.set(ref, {
+    const prev = enrollment.exists ? enrollment.data() : {};
+    const update = {
       courseId,
       // Parcours commencé avant la création des inscriptions
       ...(enrollment.exists ? {} : { enrolledAt: progress.data().startedAt || now }),
-      blocked,
-      blockedAt: blocked ? now : null
-    }, { merge: true });
-    return [200, { blocked, blockedAt: blocked ? toIso(now) : null }];
+      ...(blocked === undefined ? {} : { blocked, blockedAt: blocked ? now : null }),
+      ...(text ? { messages: [...(prev.messages || []), { id: crypto.randomUUID(), text, at: now }].slice(-MESSAGES_KEPT) } : {})
+    };
+    tx.set(ref, update, { merge: true });
+    return [200, publicAccess({ ...prev, ...update })];
+  });
+}
+
+// Messagerie de l'apprenant : ses messages sont marqués comme lus (l'administrateur voit « lu »)
+async function handleMessagesRead(uid, body) {
+  const ids = Array.isArray(body.courseIds) ? [...new Set(body.courseIds)].filter((x) => typeof x === 'string' && /^[a-z0-9-]{3,60}$/.test(x)).slice(0, 40) : [];
+  if (!ids.length) return [400, { error: 'Demande incomplète' }];
+  return db.runTransaction(async (tx) => {
+    const refs = ids.map((id) => enrollmentRef(uid, id));
+    const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+    const now = Timestamp.now();
+    snaps.forEach((s, i) => { if (s.exists && (s.data().messages || []).length) tx.set(refs[i], { messagesReadAt: now }, { merge: true }); });
+    return [200, { readAt: toIso(now) }];
   });
 }
 
@@ -324,15 +352,17 @@ exports.elearning = onRequest(
     } catch {
       return res.status(401).json({ error: 'Session expirée. Reconnectez-vous.' });
     }
-    if (rateLimited(uid)) return res.status(429).json({ error: 'Trop de requêtes. Patientez quelques minutes.' });
-
     const body = req.body || {};
+    // L'administrateur peut traiter tout un groupe à la suite
+    if (rateLimited(uid, body.action === 'block' ? 300 : 60)) return res.status(429).json({ error: 'Trop de requêtes. Patientez quelques minutes.' });
+
     try {
       let out;
       if (body.action === 'grade') out = await handleGrade(uid, email, body);
       else if (body.action === 'certificate') out = await handleCertificate(uid, email, body.courseId);
       else if (body.action === 'review') out = handleReview(email, body.courseId);
       else if (body.action === 'block') out = await handleBlock(account, body);
+      else if (body.action === 'messagesRead') out = await handleMessagesRead(uid, body);
       else out = [400, { error: 'Action inconnue' }];
       return res.status(out[0]).json(out[1]);
     } catch (err) {

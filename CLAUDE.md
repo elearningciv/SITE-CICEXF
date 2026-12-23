@@ -37,8 +37,9 @@ Le propriétaire veut que chaque travail sur le site soit publié directement, s
 
 ## E-learning : bloquer un participant sur une formation
 
-- Demande du propriétaire (23/12/2026) : administration › E-learning › Apprenants, bouton « Bloquer » / « Débloquer » sous chaque formation d'un participant (`AdminLearners.tsx`, `setLearnerBlocked` dans `src/lib/elearningCourses.ts`).
+- Demande du propriétaire (23/12/2026) : administration › E-learning › Apprenants, bouton « Bloquer » / « Débloquer » sous chaque formation d'un participant (`AdminAcces.tsx`, `setLearnerAccess` dans `src/lib/elearningCourses.ts`).
 - Le blocage est écrit par la fonction `elearning` (action `block`, administrateurs seulement) dans l'inscription `learners/<uid>/enrollments/<formation>` (`blocked`, `blockedAt`) ; aucune règle Firestore à changer. La fonction refuse alors les quiz et tout nouveau certificat ; la progression et un certificat déjà délivré sont conservés, les autres formations restent ouvertes. Le site suit l'inscription en direct (`watchEnrollment`) : le participant sort de la formation aussitôt.
+- Message au participant (demande du même jour) : la fenêtre « Bloquer » a un message facultatif, et « Écrire un message » reste disponible ensuite. Même action `block` (champ `message`, 2 000 caractères au plus) ; messages gardés dans l'inscription (`messages`, 50 au plus), lus dans « Messagerie » de l'espace e-learning (`#messages`). L'ouverture de la messagerie appelle l'action `messagesRead` : l'administrateur voit « lu ». Rien n'est envoyé par e-mail.
 
 ## Communication
 

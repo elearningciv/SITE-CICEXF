@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Award, BadgeCheck, Ban, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock, Download, FolderUp, GraduationCap, Library, Loader2, Lock, LogOut, PauseCircle, Play, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Award, BadgeCheck, Ban, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock, Download, FolderUp, GraduationCap, Library, Loader2, Lock, LogOut, Mail, PauseCircle, Play, Search, ShieldCheck, UserRound } from 'lucide-react';
 import {
   CATALOG, COMING_SOON, PASS, courseStatus, isExam, loadCourse, passOf, statsLine, stepQuestionCount,
   type Course, type CourseMeta, type CourseStatus, type CourseStep
 } from '../../data/elearning';
 import {
-  CERTIFICATE_EXAMPLE, CERTIFICATE_RE, EMPTY_PROGRESS, getElearningApi, isAnswerViewerEmail, isReviewerEmail, learnerErrorMessage, stepCleared,
+  CERTIFICATE_EXAMPLE, CERTIFICATE_RE, EMPTY_PROGRESS, getElearningApi, isAnswerViewerEmail, isReviewerEmail, learnerErrorMessage, stepCleared, unreadMessages,
   type Certificate, type Draft, type ElearningApi, type Enrollment, type LearnerProfile, type LearnerSession, type Progress
 } from '../../lib/elearningApi';
 import { LoginForm, SignupForm } from './ElearningForms';
@@ -20,6 +20,7 @@ const DepotExercice = lazy(() => import('./DepotExercice'));
  * Views are kept in the URL hash: #inscription (account), #connexion, #espace, #certifications,
  * #inscrire/<course>, #parcours/<course>, #etape/<course>/<step>, #certificat/<course>, #verifier/<n°>,
  * #pratique/<course>[/<exercise>] (practical work of the courses that have some),
+ * #messages (inbox: messages of the CICEXF to the learner),
  * #depot and #depot/<exercice> (ZIP files sent by the participants of the training sessions, no account).
  */
 
@@ -128,7 +129,7 @@ export default function ELearning() {
   const watched = session && courseId && enrollments[courseId] ? courseId : '';
   useEffect(() => {
     if (!api || !watched) return;
-    return api.watchEnrollment(watched, (e) => setEnrollments((m) => (m[watched] && !!m[watched].blocked === !!e.blocked ? m : { ...m, [watched]: e })));
+    return api.watchEnrollment(watched, (e) => setEnrollments((m) => (JSON.stringify(m[watched]) === JSON.stringify(e) ? m : { ...m, [watched]: e })));
   }, [api, session, watched]);
 
   // Exercises of the training sessions: opened with the link sent to the participants, without an account
@@ -163,6 +164,7 @@ export default function ELearning() {
   const setProgressFor = (id: string, p: Progress) => setProgressMap((m) => ({ ...m, [id]: p }));
   const setDraftFor = (id: string, d: Draft | null) => setDraftMap((m) => ({ ...m, [id]: d }));
   const signedIn = !!session && !!profile;
+  const unread = (Object.values(enrollments) as Enrollment[]).reduce((n, e) => n + unreadMessages(e).length, 0);
   // Registered: confirmed registration (or a course already started before registrations existed)
   const isEnrolled = (id: string) => reviewer || !!enrollments[id] || Object.keys(progressOf(id).scores).length > 0 || !!draftOf(id);
   const isBlocked = (id: string) => !!enrollments[id]?.blocked;
@@ -178,7 +180,7 @@ export default function ELearning() {
   const bar = (
     <>
       {entree && <SousOnglets actif="certifications" go={go} />}
-      {signedIn && <LearnerBar api={api} profile={profile!} go={go} />}
+      {signedIn && <LearnerBar api={api} profile={profile!} go={go} unread={unread} />}
     </>
   );
   const shell = (children: ReactNode, wide?: boolean) => <Shell simulated={api.simulated} bar={bar} wide={wide}>{children}</Shell>;
@@ -198,7 +200,7 @@ export default function ELearning() {
   if (view === 'inscription' && !signedIn) return shell(<SignupForm api={api} onDone={() => go('certifications')} onLogin={() => go('connexion')} />);
   if (view === 'connexion' && !signedIn) return shell(<LoginForm api={api} onDone={() => go('espace')} onSignup={() => go('inscription')} />);
 
-  const needAccount = ['espace', 'certifications', 'parcours', 'certificat', 'profil', 'etape', 'inscrire', 'pratique'].includes(view);
+  const needAccount = ['espace', 'messages', 'certifications', 'parcours', 'certificat', 'profil', 'etape', 'inscrire', 'pratique'].includes(view);
   if (needAccount && !signedIn) return shell(<LoginForm api={api} onDone={() => go(route)} onSignup={() => go('inscription')} />);
 
   if (signedIn && view === 'profil') {
@@ -207,9 +209,15 @@ export default function ELearning() {
   const certificationsView = <CertificationsView metas={openMetas} noteOf={noteOf} isEnrolled={isEnrolled} isBlocked={isBlocked} go={go} />;
   if (signedIn && view === 'certifications') return shell(certificationsView);
 
+  if (signedIn && view === 'messages') {
+    return shell(
+      <MessagesView api={api} enrollments={enrollments} go={go}
+        onRead={(ids, at) => setEnrollments((m) => ({ ...m, ...Object.fromEntries(ids.filter((c) => m[c]).map((c) => [c, { ...m[c], messagesReadAt: at }])) }))} />
+    );
+  }
   if (signedIn && view === 'espace') {
     return shell(
-      <EspaceView api={api} metas={mySpace} statusOf={statusOf} isBlocked={isBlocked} enrollments={enrollments} progressOf={progressOf} draftOf={draftOf}
+      <EspaceView unread={unread} api={api} metas={mySpace} statusOf={statusOf} isBlocked={isBlocked} enrollments={enrollments} progressOf={progressOf} draftOf={draftOf}
         profile={profile!} go={go} onCertificate={(id, number) => setProgressFor(id, { ...progressOf(id), certificate: number })} />
     );
   }
@@ -228,7 +236,7 @@ export default function ELearning() {
       );
     }
     // Access blocked by the administrator: only a certificate already issued stays available
-    if (isBlocked(courseId) && !(view === 'certificat' && progressOf(courseId).certificate)) return shell(<BlockedNotice meta={meta} go={go} />);
+    if (isBlocked(courseId) && !(view === 'certificat' && progressOf(courseId).certificate)) return shell(<BlockedNotice meta={meta} enrollment={enrollments[courseId]} go={go} />);
     const course = courses[courseId];
     if (!course) return spinner;
     const progress = progressOf(courseId), draft = draftOf(courseId);
@@ -311,7 +319,8 @@ function ClosedNotice({ meta, go }: { meta: CourseMeta; go: (h: string) => void 
 }
 
 /** Access of this learner to this certification blocked by the administrator */
-function BlockedNotice({ meta, go }: { meta: CourseMeta; go: (h: string) => void }) {
+function BlockedNotice({ meta, enrollment, go }: { meta: CourseMeta; enrollment?: Enrollment; go: (h: string) => void }) {
+  const count = enrollment?.messages?.length || 0;
   return (
     <div className={`${card} max-w-2xl mx-auto p-7 text-center`} role="alert">
       <Ban className="w-10 h-10 mx-auto text-red-600" />
@@ -319,7 +328,8 @@ function BlockedNotice({ meta, go }: { meta: CourseMeta; go: (h: string) => void
       <p className="mt-1 font-bold text-slate-700 dark:text-slate-300">{meta.title}</p>
       <p className="mt-2 text-slate-600 dark:text-slate-400">Le CICEXF a bloqué votre accès à cette formation. Votre progression est conservée. Pour en savoir plus, contactez-nous.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-3">
-        <a href={`https://wa.me/2250701970065?text=${encodeURIComponent(`Bonjour, mon accès à la formation « ${meta.title} » est bloqué. Pouvez-vous m'aider ?`)}`} target="_blank" rel="noopener noreferrer" className={primary}>Contacter le CICEXF</a>
+        {count > 0 && <button onClick={() => go('messages')} className={primary}><Mail className="w-4 h-4" />{count > 1 ? 'Lire mes messages' : 'Lire le message du CICEXF'}</button>}
+        <a href={`https://wa.me/2250701970065?text=${encodeURIComponent(`Bonjour, mon accès à la formation « ${meta.title} » est bloqué. Pouvez-vous m'aider ?`)}`} target="_blank" rel="noopener noreferrer" className={count ? ghost : primary}>Contacter le CICEXF</a>
         <button onClick={() => go('espace')} className={ghost}>Mon espace e-learning</button>
       </div>
     </div>
@@ -454,7 +464,7 @@ function SoonCard({ title }: { title: string; key?: string }) {
 // ---------------------------------------------------------------------------
 // Learner bar: the learner's name in the top-left corner; a click shows the account details
 // ---------------------------------------------------------------------------
-function LearnerBar({ api, profile, go }: { api: ElearningApi; profile: LearnerProfile; go: (h: string) => void }) {
+function LearnerBar({ api, profile, go, unread }: { api: ElearningApi; profile: LearnerProfile; go: (h: string) => void; unread: number }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -491,6 +501,7 @@ function LearnerBar({ api, profile, go }: { api: ElearningApi; profile: LearnerP
             </dl>
             <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 grid gap-1 text-sm font-bold">
               <button role="menuitem" onClick={() => goTo('espace')} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-brand-blue dark:text-sky-300 hover:bg-slate-100 dark:hover:bg-slate-800"><GraduationCap className="w-4 h-4" />Mon espace e-learning</button>
+              <button role="menuitem" onClick={() => goTo('messages')} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"><Mail className="w-4 h-4" />Messagerie{unread > 0 && <UnreadBadge n={unread} />}</button>
               <button role="menuitem" onClick={() => goTo('certifications')} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"><ClipboardCheck className="w-4 h-4" />S'inscrire à une certification</button>
               <button role="menuitem" onClick={() => goTo('profil')} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"><UserRound className="w-4 h-4" />Modifier mes informations</button>
               <button role="menuitem" onClick={() => { setOpen(false); api.signOut(); go(''); }} className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"><LogOut className="w-4 h-4" />Déconnexion</button>
@@ -498,8 +509,55 @@ function LearnerBar({ api, profile, go }: { api: ElearningApi; profile: LearnerP
           </div>
         )}
       </div>
-      <button onClick={() => go('espace')} className="ml-auto inline-flex items-center gap-1.5 text-sm font-bold text-brand-blue dark:text-sky-300 hover:underline"><GraduationCap className="w-4 h-4" />Mon espace e-learning</button>
+      <button onClick={() => go('messages')} className="ml-auto inline-flex items-center gap-1.5 text-sm font-bold text-brand-blue dark:text-sky-300 hover:underline"><Mail className="w-4 h-4" />Messagerie{unread > 0 && <UnreadBadge n={unread} />}</button>
+      <button onClick={() => go('espace')} className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-blue dark:text-sky-300 hover:underline"><GraduationCap className="w-4 h-4" />Mon espace e-learning</button>
     </div>
+  );
+}
+
+const UnreadBadge = ({ n }: { n: number }) => (
+  <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-extrabold text-white no-underline" aria-label={`${n} non lu${n > 1 ? 's' : ''}`}>{n}</span>
+);
+
+/** Inbox: messages of the CICEXF to the learner, most recent first (marked as read when the inbox is opened) */
+function MessagesView({ api, enrollments, go, onRead }: {
+  api: ElearningApi; enrollments: Record<string, Enrollment>; go: (h: string) => void; onRead: (courseIds: string[], at: string) => void;
+}) {
+  const list = Object.values(enrollments) as Enrollment[];
+  const messages = list.flatMap((e) => (e.messages || []).map((m) => ({ ...m, courseId: e.courseId }))).sort((a, b) => b.at.localeCompare(a.at));
+  // What was unread keeps its « Nouveau » mark while the inbox stays open
+  const [fresh, setFresh] = useState<string[]>([]);
+  const pending = list.filter((e) => unreadMessages(e).length);
+  const pendingIds = pending.flatMap((e) => unreadMessages(e).map((m) => m.id)).join(',');
+  useEffect(() => {
+    if (!pendingIds) return;
+    const ids = pending.map((e) => e.courseId);
+    setFresh((f) => [...new Set([...f, ...pendingIds.split(',')])]);
+    api.markMessagesRead(ids).then((at) => onRead(ids, at)).catch((e) => console.warn('Messages non marqués comme lus :', e?.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingIds]);
+
+  return (
+    <section className="max-w-3xl">
+      <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900 dark:text-white"><Mail className="w-6 h-6 text-brand-blue dark:text-sky-300" />Messagerie</h1>
+      <p className="mt-1 text-slate-600 dark:text-slate-400">Les messages que le CICEXF vous envoie sur vos formations.</p>
+      {!messages.length ? <p className={`${card} mt-5 p-6 text-center text-slate-600 dark:text-slate-400`}>Vous n'avez aucun message.</p> : (
+        <ul className="mt-5 grid gap-4">
+          {messages.map((m) => (
+            <li key={m.id} className={`${card} p-5 ${fresh.includes(m.id) ? 'border-l-4 border-l-red-600' : ''}`}>
+              <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <strong className="text-sm text-slate-900 dark:text-white">CICEXF</strong>
+                <span>{new Date(m.at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                {fresh.includes(m.id) && <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-800 dark:bg-red-950/60 dark:text-red-300">Nouveau</span>}
+              </p>
+              <p className="mt-1 text-sm font-bold text-brand-blue dark:text-sky-300">{metaOf(m.courseId)?.title || 'Formation'}</p>
+              <p className="mt-2 whitespace-pre-line break-words text-slate-800 dark:text-slate-200">{m.text}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button onClick={() => go('espace')} className={`${ghost} mt-5`}><GraduationCap className="w-4 h-4" />Mon espace e-learning</button>
+    </section>
   );
 }
 
@@ -598,8 +656,8 @@ function EnrollView({ api, meta, profile, go, onEnrolled }: {
 // ---------------------------------------------------------------------------
 // Personal training space: only the certifications the learner registered for
 // ---------------------------------------------------------------------------
-function EspaceView({ api, metas, statusOf, isBlocked, enrollments, progressOf, draftOf, profile, go, onCertificate }: {
-  api: ElearningApi; metas: CourseMeta[]; statusOf: (id: string) => CourseStatus; isBlocked: (id: string) => boolean; enrollments: Record<string, Enrollment>; progressOf: (id: string) => Progress; draftOf: (id: string) => Draft | null;
+function EspaceView({ unread, api, metas, statusOf, isBlocked, enrollments, progressOf, draftOf, profile, go, onCertificate }: {
+  unread: number; api: ElearningApi; metas: CourseMeta[]; statusOf: (id: string) => CourseStatus; isBlocked: (id: string) => boolean; enrollments: Record<string, Enrollment>; progressOf: (id: string) => Progress; draftOf: (id: string) => Draft | null;
   profile: LearnerProfile; go: (h: string) => void; onCertificate: (courseId: string, number: string) => void;
 }) {
   const [certs, setCerts] = useState<Record<string, Certificate | null>>({});
@@ -654,6 +712,12 @@ function EspaceView({ api, metas, statusOf, isBlocked, enrollments, progressOf, 
           <span className="rounded-full bg-white/15 px-3 py-1 font-bold">{certCount} certificat{certCount > 1 ? 's' : ''}</span>
         </div>
       </section>
+
+      {unread > 0 && (
+        <button onClick={() => go('messages')} className="mt-5 flex w-full items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-left font-bold text-red-900 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200 cursor-pointer">
+          <Mail className="w-6 h-6 shrink-0" />{unread > 1 ? `Vous avez ${unread} nouveaux messages du CICEXF.` : 'Vous avez un nouveau message du CICEXF.'}<span className="ml-auto shrink-0 underline">Lire</span>
+        </button>
+      )}
 
       {!rows.length && (
         <div className={`${card} mt-5 p-6 text-center`}>

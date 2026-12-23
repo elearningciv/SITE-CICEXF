@@ -217,6 +217,12 @@ export function createMockApi(): ElearningApi {
       save(s);
       return e;
     },
+    async markMessagesRead(courseIds) {
+      const s = load(), id = uid(), readAt = new Date().toISOString();
+      for (const c of courseIds) { const e = s.enrollments?.[id]?.[c]; if (e?.messages?.length) e.messagesReadAt = readAt; }
+      save(s);
+      return readAt;
+    },
     watchEnrollment(courseId, cb) {
       const read = () => { const me = current(), e = me && load().enrollments?.[me.uid]?.[courseId]; if (e) cb(e); };
       const timer = setInterval(read, 1000);
