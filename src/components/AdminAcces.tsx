@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Ban, Loader2, LockOpen, MailCheck, MessageSquareText, Send, X } from 'lucide-react';
+import { Ban, Loader2, LockOpen, MailCheck, MessageSquareText, Send, Trash2, X } from 'lucide-react';
 import { MESSAGE_MAX, setLearnerAccess, type LearnerAccess } from '../lib/elearningCourses';
 
 const small = 'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-50 cursor-pointer';
@@ -8,12 +8,14 @@ const day = (d: Date) => `${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeSt
 
 /**
  * Administration › E-learning › Apprenants, under each certification of a learner: block or restore the access,
- * with a message shown in the learner's inbox (« Messagerie » of the e-learning).
+ * with a message shown in the learner's inbox (« Messagerie » of the e-learning), which can be deleted afterwards.
  */
 export default function AdminAcces({ uid, name, courseId, title, access, onChange }: {
   uid: string; name: string; courseId: string; title: string; access?: LearnerAccess; onChange: (a: LearnerAccess) => void;
 }) {
   const [dialog, setDialog] = useState<'block' | 'message' | null>(null);
+  // Message whose deletion waits for a confirmation
+  const [removing, setRemoving] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -21,12 +23,13 @@ export default function AdminAcces({ uid, name, courseId, title, access, onChang
   const messages = access?.messages || [];
   const last = messages[messages.length - 1];
 
-  const run = async (change: { blocked?: boolean; message?: string }, done: string) => {
+  const run = async (change: Parameters<typeof setLearnerAccess>[2], done: string) => {
     setBusy(true); setError(''); setInfo('');
     try {
       onChange(await setLearnerAccess(uid, courseId, change));
       setInfo(done);
       setDialog(null);
+      setRemoving('');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -41,7 +44,7 @@ export default function AdminAcces({ uid, name, courseId, title, access, onChang
         {blocked
           ? <button onClick={() => run({ blocked: false }, 'Accès rétabli.')} disabled={busy} aria-label={`Débloquer ${name} sur la formation ${title}`}
               className={`${small} border-emerald-300 text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40`}>
-              {busy && !dialog ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LockOpen className="w-3.5 h-3.5" />}Débloquer
+              {busy && !dialog && !removing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LockOpen className="w-3.5 h-3.5" />}Débloquer
             </button>
           : <button onClick={() => { setError(''); setInfo(''); setDialog('block'); }} disabled={busy} aria-label={`Bloquer ${name} sur la formation ${title}`}
               className={`${small} border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40`}>
@@ -57,10 +60,32 @@ export default function AdminAcces({ uid, name, courseId, title, access, onChang
       {last && (
         <details className="text-xs text-slate-600 dark:text-slate-300">
           <summary className="cursor-pointer font-semibold">
-            {messages.length > 1 ? `${messages.length} messages envoyés, dernier le ` : 'Message envoyé le '}{day(last.at)} · {access?.readAt && access.readAt >= last.at ? <span className="font-bold text-emerald-700 dark:text-emerald-400"><MailCheck className="inline w-3.5 h-3.5" /> lu</span> : 'pas encore lu'}
+            {messages.length > 1 ? `${messages.length} messages envoyés, dernier le ` : 'Message envoyé le '}{day(last.at)} · {access?.readAt && access.readAt >= last.at ? <span className="font-bold text-emerald-700 dark:text-emerald-400"><MailCheck className="inline w-3.5 h-3.5" /> lu</span> : 'pas encore lu'} · <span className="text-brand-blue underline dark:text-sky-300">Voir ou supprimer</span>
           </summary>
           <ul className="mt-1 space-y-1">
-            {[...messages].reverse().map((m) => <li key={m.id} className="whitespace-pre-line break-words rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><span className="block text-[11px] text-slate-500 dark:text-slate-400">{day(m.at)}</span>{m.text}</li>)}
+            {[...messages].reverse().map((m) => (
+              <li key={m.id} className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{day(m.at)}</span>
+                  {removing !== m.id && (
+                    <button onClick={() => { setError(''); setInfo(''); setRemoving(m.id); }} disabled={busy} aria-label={`Supprimer le message du ${day(m.at)} envoyé à ${name}`}
+                      className={`${small} border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40`}>
+                      <Trash2 className="w-3.5 h-3.5" />Supprimer
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 whitespace-pre-line break-words">{m.text}</p>
+                {removing === m.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2 dark:border-slate-700">
+                    <span className="font-bold text-slate-800 dark:text-slate-100">Supprimer ce message ? Il disparaîtra aussi chez le participant.</span>
+                    <button onClick={() => run({ deleteMessage: m.id }, 'Message supprimé.')} disabled={busy} autoFocus className={`${small} border-red-700 bg-red-700 text-white hover:bg-red-800`}>
+                      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}Oui, supprimer
+                    </button>
+                    <button onClick={() => { setRemoving(''); setError(''); }} disabled={busy} className={`${small} border-slate-300 text-slate-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700`}>Annuler</button>
+                  </div>
+                )}
+              </li>
+            ))}
           </ul>
         </details>
       )}

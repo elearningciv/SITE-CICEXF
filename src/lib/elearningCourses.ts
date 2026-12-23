@@ -30,8 +30,8 @@ export const setCourseStatus = (courseId: string, status: CourseStatus) =>
 export interface LearnerAccess { blocked: boolean; blockedAt: Date | null; messages: { id: string; text: string; at: Date }[]; readAt: Date | null }
 export const MESSAGE_MAX = 2000;
 
-/** Blocks or restores the access of a learner to a certification (the progress is kept) and/or writes to the learner's inbox */
-export async function setLearnerAccess(uid: string, courseId: string, change: { blocked?: boolean; message?: string }): Promise<LearnerAccess> {
+/** Blocks or restores the access of a learner to a certification (the progress is kept) and/or writes to the learner's inbox, or deletes one of its messages */
+export async function setLearnerAccess(uid: string, courseId: string, change: { blocked?: boolean; message?: string; deleteMessage?: string }): Promise<LearnerAccess> {
   const { auth } = await import('../firebaseAuth');
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Connexion administrateur requise. Reconnectez-vous, puis réessayez.');

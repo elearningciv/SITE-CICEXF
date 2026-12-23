@@ -258,10 +258,12 @@ const publicAccess = (d) => ({
 });
 async function handleBlock({ email, email_verified: verified }, body) {
   if (!verified || !ADMINS.includes(email)) return [403, { error: 'Accès réservé aux administrateurs' }];
-  const { uid, courseId, blocked } = body;
+  const { uid, courseId, blocked, deleteMessage } = body;
   const text = typeof body.message === 'string' ? body.message.trim() : '';
   if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || typeof courseId !== 'string' || !/^[a-z0-9-]{3,60}$/.test(courseId)
-    || !['boolean', 'undefined'].includes(typeof blocked) || !['string', 'undefined'].includes(typeof body.message) || (blocked === undefined && !text)) {
+    || !['boolean', 'undefined'].includes(typeof blocked) || !['string', 'undefined'].includes(typeof body.message)
+    || (deleteMessage !== undefined && (typeof deleteMessage !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(deleteMessage)))
+    || (blocked === undefined && !text && !deleteMessage)) {
     return [400, { error: 'Demande incomplète' }];
   }
   if (text.length > MESSAGE_MAX) return [400, { error: `Le message est trop long (${MESSAGE_MAX} caractères au plus).` }];
@@ -271,12 +273,14 @@ async function handleBlock({ email, email_verified: verified }, body) {
     if (!enrollment.exists && !progress.exists) return [404, { error: "Ce participant n'est pas inscrit à cette formation." }];
     const now = Timestamp.now();
     const prev = enrollment.exists ? enrollment.data() : {};
+    // Message supprimé par l'administrateur : il disparaît aussi chez l'apprenant (déjà supprimé : rien ne change)
+    const kept = (prev.messages || []).filter((m) => m.id !== deleteMessage);
     const update = {
       courseId,
       // Parcours commencé avant la création des inscriptions
       ...(enrollment.exists ? {} : { enrolledAt: progress.data().startedAt || now }),
       ...(blocked === undefined ? {} : { blocked, blockedAt: blocked ? now : null }),
-      ...(text ? { messages: [...(prev.messages || []), { id: crypto.randomUUID(), text, at: now }].slice(-MESSAGES_KEPT) } : {})
+      ...(text || deleteMessage ? { messages: [...kept, ...(text ? [{ id: crypto.randomUUID(), text, at: now }] : [])].slice(-MESSAGES_KEPT) } : {})
     };
     tx.set(ref, update, { merge: true });
     return [200, publicAccess({ ...prev, ...update })];
