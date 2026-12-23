@@ -65,6 +65,8 @@ export interface Enrollment {
   courseId: string; enrolledAt: string;
   /** Access to this certification blocked by the administrator (enforced by the server) */
   blocked?: boolean;
+  /** Blocked on all the certifications: no new registration either (refused by the Firestore rules) */
+  enrollBlocked?: boolean;
   /** Messages of the CICEXF about this certification (inbox of the learner), oldest first */
   messages?: LearnerMessage[];
   messagesReadAt?: string;
@@ -236,7 +238,7 @@ async function createFirebaseApi(): Promise<ElearningApi> {
   const { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } = authMod;
   const { doc, getDoc, getDocs, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp } = fs;
   const enrollmentOf = (courseId: string, d: Record<string, any>): Enrollment =>
-    ({ courseId, enrolledAt: toIso(d.enrolledAt) || '', ...(d.blocked === true ? { blocked: true } : {}),
+    ({ courseId, enrolledAt: toIso(d.enrolledAt) || '', ...(d.blocked === true ? { blocked: true } : {}), ...(d.enrollBlocked === true ? { enrollBlocked: true } : {}),
       ...(d.messages?.length ? { messages: d.messages.map((m: any) => ({ id: m.id, text: m.text, at: toIso(m.at) || '' })) } : {}),
       ...(d.messagesReadAt ? { messagesReadAt: toIso(d.messagesReadAt) || '' } : {}) });
   const draftTimers: Record<string, ReturnType<typeof setTimeout>> = {};
@@ -366,7 +368,9 @@ async function createFirebaseApi(): Promise<ElearningApi> {
       if (!u) throw new ElearningError('Session expirée. Reconnectez-vous.');
       const ref = doc(learnerDb, 'learners', u.uid, 'enrollments', courseId);
       const existing = await getDoc(ref);
-      if (!existing.exists()) await setDoc(ref, { courseId, enrolledAt: serverTimestamp() });
+      if (!existing.exists()) await setDoc(ref, { courseId, enrolledAt: serverTimestamp() }).catch((e) => {
+        throw e?.code === 'permission-denied' ? new ElearningError("Inscription impossible : cette formation est fermée ou votre accès est bloqué. Contactez le CICEXF.") : e;
+      });
       return existing.exists() ? enrollmentOf(courseId, existing.data()) : { courseId, enrolledAt: new Date().toISOString() };
     },
     async getDraft(courseId) {

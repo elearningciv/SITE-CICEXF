@@ -212,6 +212,7 @@ export function createMockApi(): ElearningApi {
       if (!me) throw new ElearningError('Session expirée. Reconnectez-vous.');
       s.enrollments = s.enrollments || {};
       s.enrollments[me.uid] = s.enrollments[me.uid] || {};
+      if (!s.enrollments[me.uid][courseId] && Object.values(s.enrollments[me.uid]).some((x) => x.enrollBlocked)) throw new ElearningError('Inscription impossible : votre accès est bloqué. Contactez le CICEXF.');
       const e = s.enrollments[me.uid][courseId] || { courseId, enrolledAt: new Date().toISOString() };
       s.enrollments[me.uid][courseId] = e;
       save(s);

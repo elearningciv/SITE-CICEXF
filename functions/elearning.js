@@ -68,7 +68,12 @@ function rateLimited(uid, max = 60) {
 const progressRef = (uid, courseId) => db.doc(`learners/${uid}/progress/${courseId}`);
 // Inscription à une certification ; « blocked » : accès bloqué par l'administrateur pour cet apprenant et cette certification
 const enrollmentRef = (uid, courseId) => db.doc(`learners/${uid}/enrollments/${courseId}`);
-const isBlocked = (snap) => snap.exists && snap.data().blocked === true;
+// Participant bloqué sur toutes ses formations : les règles Firestore refusent alors toute nouvelle inscription
+const blockedRef = (uid) => db.doc(`elearning_blocked/${uid}`);
+async function isBlocked(tx, uid, courseId) {
+  const enrollment = await tx.get(enrollmentRef(uid, courseId));
+  return enrollment.exists ? enrollment.data().blocked === true : (await tx.get(blockedRef(uid))).exists;
+}
 const BLOCKED = [403, { error: 'Votre accès à cette formation a été bloqué par le CICEXF. Votre progression est conservée.', blocked: true }];
 
 // Ouverture des certifications : choisie par l'administrateur (elearning_courses/{id}), sinon valeur par défaut du parcours
@@ -136,8 +141,8 @@ async function handleGrade(uid, email, body) {
 
   return db.runTransaction(async (tx) => {
     const ref = progressRef(uid, course.id);
-    const [snap, enrollment] = await Promise.all([tx.get(ref), tx.get(enrollmentRef(uid, course.id))]);
-    if (isBlocked(enrollment)) return BLOCKED;
+    const [snap, blocked] = await Promise.all([tx.get(ref), isBlocked(tx, uid, course.id)]);
+    if (blocked) return BLOCKED;
     const prev = snap.exists ? snap.data() : {};
     const scores = prev.scores || {};
     if (!reviewer && !isOpen(course, scores, index, sim)) return [403, { error: 'Cette étape n’est pas encore débloquée' }];
@@ -193,7 +198,7 @@ async function handleCertificate(uid, email, courseId) {
         if (cert.exists) return [200, { certificate: serializeCertificate(cert.data()) }];
       }
       // Un certificat déjà délivré reste valable ; un apprenant bloqué ne peut pas en obtenir un nouveau
-      if (isBlocked(await tx.get(enrollmentRef(uid, course.id)))) return BLOCKED;
+      if (await isBlocked(tx, uid, course.id)) return BLOCKED;
       const scores = prog.scores || {};
       if (reviewer ? scores.FINAL === undefined : !course.steps.every((s) => cleared(scores, s.id, sim, course))) {
         return [403, { error: sim || passOf(course) === 0 ? 'Toutes les étapes doivent avoir été passées' : `Toutes les étapes doivent être validées avec ${passOf(course)} % au moins` }];
@@ -253,10 +258,12 @@ const MESSAGES_KEPT = 50;
 const publicAccess = (d) => ({
   blocked: d.blocked === true,
   blockedAt: d.blocked === true ? toIso(d.blockedAt) : null,
+  enrollBlocked: d.enrollBlocked === true,
   messages: (d.messages || []).map((m) => ({ id: m.id, text: m.text, at: toIso(m.at) })),
   messagesReadAt: toIso(d.messagesReadAt)
 });
-// Une formation (courseId) ou toutes les formations du participant (all). Un message envoyé pour toutes est le même
+// Une formation (courseId) ou toutes les formations du participant (all) ; bloqué sur toutes, il ne peut plus s'inscrire
+// à une nouvelle (« enrollBlocked » dans ses inscriptions, pour l'affichage), jusqu'au déblocage de toutes. Un message envoyé pour toutes est le même
 // (même identifiant) dans chaque inscription : le participant le voit une fois, et le supprimer l'enlève partout.
 async function handleBlock({ email, email_verified: verified }, body) {
   if (!verified || !ADMINS.includes(email)) return [403, { error: 'Accès réservé aux administrateurs' }];
@@ -283,6 +290,8 @@ async function handleBlock({ email, email_verified: verified }, body) {
     if (!all && !known.has(courseId)) return [404, { error: "Ce participant n'est pas inscrit à cette formation." }];
     const message = text ? { id: crypto.randomUUID(), text, at: now } : null;
     const courses = {};
+    if (all && blocked === true) tx.set(blockedRef(uid), { at: now }, { merge: true });
+    if (all && blocked === false) tx.delete(blockedRef(uid));
     for (const [id, { prev, base }] of known) {
       const target = all || id === courseId;
       const kept = (prev.messages || []).filter((m) => m.id !== deleteMessage);
@@ -291,6 +300,7 @@ async function handleBlock({ email, email_verified: verified }, body) {
       const update = {
         // Déjà dans cet état : la date du premier blocage est gardée
         ...(target && blocked !== undefined && (prev.blocked === true) !== blocked ? { blocked, blockedAt: blocked ? now : null } : {}),
+        ...(all && blocked !== undefined && (prev.enrollBlocked === true) !== blocked ? { enrollBlocked: blocked } : {}),
         ...(removed || (target && message) ? { messages: [...kept, ...(target && message ? [message] : [])].slice(-MESSAGES_KEPT) } : {})
       };
       if (Object.keys(update).length) tx.set(enrollmentRef(uid, id), { ...base, ...update }, { merge: true });

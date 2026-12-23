@@ -109,6 +109,8 @@ service cloud.firestore {
           && request.resource.data.courseId == courseId
           && courseId.matches('^[a-z0-9-]{3,60}$')
           && request.resource.data.enrolledAt == request.time
+          // Participant bloqué sur toutes ses formations (écrit par la fonction elearning) : pas de nouvelle inscription
+          && !exists(/databases/$(database)/documents/elearning_blocked/$(uid))
           && (!exists(/databases/$(database)/documents/elearning_courses/$(courseId))
               || get(/databases/$(database)/documents/elearning_courses/$(courseId)).data.status == 'open');
         allow update, delete: if false;

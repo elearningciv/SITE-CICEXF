@@ -33,21 +33,25 @@ function useChange(uid: string, courseId: string | null, states: boolean[], onCh
   return { busy, error, info, clear, run };
 }
 
-/** Under the name of a learner: block or restore all the certifications the learner registered for, at once */
-export function AdminAccesTout({ uid, name, courses, onChange }: { uid: string; name: string; courses: { title: string; blocked: boolean }[]; onChange: Changed }) {
+/** Under the name of a learner: block or restore all the certifications the learner registered for, at once. Blocked this
+ *  way, the learner cannot register for another one, until all are restored with the same button. */
+export function AdminAccesTout({ uid, name, courses, onChange }: { uid: string; name: string; courses: { title: string; blocked: boolean; enrollBlocked: boolean }[]; onChange: Changed }) {
   const [dialog, setDialog] = useState(false);
   const { busy, error, info, clear, run } = useChange(uid, null, courses.map((c) => c.blocked), onChange);
   const close = () => setDialog(false);
+  const noNew = courses.some((c) => c.enrollBlocked);
+  const someBlocked = courses.some((c) => c.blocked);
   return (
     <div className="mt-2 space-y-1.5">
-      {courses.some((c) => !c.blocked) && (
+      {noNew && <p className="flex items-start gap-1 text-[11px] font-bold text-red-800 dark:text-red-300"><Ban className="mt-px w-3.5 h-3.5 shrink-0" />Nouvelles inscriptions bloquées</p>}
+      {(!noNew || courses.some((c) => !c.blocked)) && (
         <button onClick={() => { clear(); setDialog(true); }} disabled={busy} aria-label={`Bloquer ${name} sur toutes ses formations`} className={`${small} ${red}`}>
           <Ban className="w-3.5 h-3.5 shrink-0" />Bloquer toutes ses formations
         </button>
       )}
-      {courses.some((c) => c.blocked) && (
-        <button onClick={() => run({ blocked: false }, 'Toutes ses formations sont débloquées.')} disabled={busy} aria-label={`Débloquer ${name} sur toutes ses formations`} className={`${small} ${green}`}>
-          {busy && !dialog ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : <LockOpen className="w-3.5 h-3.5 shrink-0" />}Débloquer toutes ses formations
+      {(noNew || someBlocked) && (
+        <button onClick={() => run({ blocked: false }, 'Toutes ses formations sont débloquées, les nouvelles inscriptions aussi.')} disabled={busy} aria-label={someBlocked ? `Débloquer ${name} sur toutes ses formations` : `Autoriser les nouvelles inscriptions de ${name}`} className={`${small} ${green}`}>
+          {busy && !dialog ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : <LockOpen className="w-3.5 h-3.5 shrink-0" />}{someBlocked ? 'Débloquer toutes ses formations' : 'Autoriser les nouvelles inscriptions'}
         </button>
       )}
       {info && <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400" role="status">{info}</p>}
@@ -165,7 +169,7 @@ function Dialog({ block, all = false, name, titles, busy, error, onClose, onSend
         </div>
         <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto text-sm font-bold text-slate-700 dark:text-slate-300">{titles.map((t) => <li key={t}>{all ? `• ${t}` : t}</li>)}</ul>
         {block && <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{all
-          ? 'Cette personne ne pourra plus suivre ces formations ni en obtenir le certificat. Sa progression est conservée. Vous pourrez la débloquer à tout moment, sur une formation ou sur toutes.'
+          ? 'Cette personne ne pourra plus suivre ces formations, ni en obtenir le certificat, ni s\'inscrire à une nouvelle formation. Sa progression est conservée. Vous pourrez la débloquer à tout moment, sur une formation ou sur toutes.'
           : 'Cette personne ne pourra plus suivre cette formation ni en obtenir le certificat. Sa progression est conservée et ses autres formations restent ouvertes. Vous pourrez la débloquer à tout moment.'}</p>}
         <label htmlFor="acces-message" className="mt-4 block text-sm font-bold text-slate-800 dark:text-slate-200">{block ? 'Message au participant (facultatif)' : 'Message'}</label>
         <textarea id="acces-message" ref={field} rows={5} value={text} onChange={(e) => setText(e.target.value)} maxLength={MESSAGE_MAX} disabled={busy}

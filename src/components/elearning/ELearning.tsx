@@ -168,8 +168,11 @@ export default function ELearning() {
   const unread = new Set((Object.values(enrollments) as Enrollment[]).flatMap((e) => unreadMessages(e).map((m) => m.id))).size;
   // Registered: confirmed registration (or a course already started before registrations existed)
   const isEnrolled = (id: string) => reviewer || !!enrollments[id] || Object.keys(progressOf(id).scores).length > 0 || !!draftOf(id);
-  const isBlocked = (id: string) => !!enrollments[id]?.blocked;
-  const blockedTag = (id: string) => <BlockedTag enrollment={enrollments[id]} go={go} />;
+  // Blocked on all the certifications: no new registration either (said in the registrations, with a message if there is one)
+  const barred = (Object.values(enrollments) as Enrollment[]).filter((e) => e.enrollBlocked);
+  const noNew = barred.find((e) => e.messages?.length) || barred[0];
+  const isBlocked = (id: string) => (enrollments[id] ? !!enrollments[id].blocked : !!noNew);
+  const blockedTag = (id: string) => <BlockedTag enrollment={enrollments[id] || noNew} go={go} />;
   // Certifications closed by the administrator are hidden (progress kept); deleted ones disappear,
   // except for learners who already passed them (their certificate stays available)
   const statusOf = (id: string): CourseStatus => { const m = metaOf(id); return m ? courseStatus(m, statuses) : 'deleted'; };
@@ -230,6 +233,8 @@ export default function ELearning() {
     const status = statusOf(courseId);
     // Unknown or deleted certification (unless already passed): back to the open certifications
     if (!meta || (status === 'deleted' && !finishedCourse(courseId))) return shell(certificationsView);
+    // Access blocked by the administrator: only a certificate already issued stays available
+    if (isBlocked(courseId) && !(view === 'certificat' && progressOf(courseId).certificate)) return shell(<BlockedNotice meta={meta} enrollment={enrollments[courseId] || noNew} isNew={!enrollments[courseId]} go={go} />);
     if (!isEnrolled(courseId)) {
       if (status !== 'open') return shell(<ClosedNotice meta={meta} go={go} />);
       return shell(
@@ -237,8 +242,6 @@ export default function ELearning() {
           onEnrolled={(e) => { setEnrollments((m) => ({ ...m, [e.courseId]: e })); go(`parcours/${e.courseId}`); }} />
       );
     }
-    // Access blocked by the administrator: only a certificate already issued stays available
-    if (isBlocked(courseId) && !(view === 'certificat' && progressOf(courseId).certificate)) return shell(<BlockedNotice meta={meta} enrollment={enrollments[courseId]} go={go} />);
     const course = courses[courseId];
     if (!course) return spinner;
     const progress = progressOf(courseId), draft = draftOf(courseId);
@@ -321,14 +324,14 @@ function ClosedNotice({ meta, go }: { meta: CourseMeta; go: (h: string) => void 
 }
 
 /** Access of this learner to this certification blocked by the administrator */
-function BlockedNotice({ meta, enrollment, go }: { meta: CourseMeta; enrollment?: Enrollment; go: (h: string) => void }) {
+function BlockedNotice({ meta, enrollment, isNew, go }: { meta: CourseMeta; enrollment?: Enrollment; isNew: boolean; go: (h: string) => void }) {
   const count = enrollment?.messages?.length || 0;
   return (
     <div className={`${card} max-w-2xl mx-auto p-7 text-center`} role="alert">
       <Ban className="w-10 h-10 mx-auto text-red-600" />
       <h1 className="mt-2 text-xl font-extrabold text-slate-900 dark:text-white">Accès bloqué</h1>
       <p className="mt-1 font-bold text-slate-700 dark:text-slate-300">{meta.title}</p>
-      <p className="mt-2 text-slate-600 dark:text-slate-400">Le CICEXF a bloqué votre accès à cette formation. Votre progression est conservée. Pour en savoir plus, contactez-nous.</p>
+      <p className="mt-2 text-slate-600 dark:text-slate-400">{isNew ? 'Le CICEXF a bloqué votre accès aux formations : vous ne pouvez pas vous inscrire à une nouvelle formation.' : 'Le CICEXF a bloqué votre accès à cette formation. Votre progression est conservée.'} Pour en savoir plus, contactez-nous.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-3">
         {count > 0 && <button onClick={() => go('messages')} className={primary}><Mail className="w-4 h-4" />{count > 1 ? 'Lire mes messages' : 'Lire le message du CICEXF'}</button>}
         <a href={`https://wa.me/2250701970065?text=${encodeURIComponent(`Bonjour, mon accès à la formation « ${meta.title} » est bloqué. Pouvez-vous m'aider ?`)}`} target="_blank" rel="noopener noreferrer" className={count ? ghost : primary}>Contacter le CICEXF</a>

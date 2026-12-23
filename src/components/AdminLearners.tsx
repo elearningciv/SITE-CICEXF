@@ -77,11 +77,12 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
         return [`${uid}/${d.id}`, { uid, courseId: d.id, ...(d.data() as Omit<LearnerProgress, 'uid' | 'courseId'>) }] as [string, LearnerProgress];
       })));
       setEnrolledAt(new Map(docsOf(3).map((d) => [`${d.ref.parent.parent?.id}/${d.id}`, d.data().enrolledAt as Timestamp | undefined])));
-      setAccess(new Map(docsOf(3).filter((d) => d.data().blocked === true || d.data().messages?.length).map((d) => {
+      setAccess(new Map(docsOf(3).filter((d) => d.data().blocked === true || d.data().enrollBlocked === true || d.data().messages?.length).map((d) => {
         const x = d.data();
         return [`${d.ref.parent.parent?.id}/${d.id}`, {
           blocked: x.blocked === true,
           blockedAt: (x.blockedAt as Timestamp | undefined)?.toDate() ?? null,
+          enrollBlocked: x.enrollBlocked === true,
           messages: ((x.messages || []) as { id: string; text: string; at: Timestamp }[]).map((m) => ({ id: m.id, text: m.text, at: m.at.toDate() })),
           readAt: (x.messagesReadAt as Timestamp | undefined)?.toDate() ?? null
         }] as [string, LearnerAccess];
@@ -116,7 +117,7 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
       const cleared = (id: string) => p?.scores?.[id] !== undefined && p.scores[id] >= pass;
       const done = p ? meta.steps.filter((s) => cleared(s.id)).length : 0;
       const current = meta.steps.find((s) => !cleared(s.id));
-      return { meta, p, done, current, enrolledOn: enrolledAt.get(key), key, isBlocked: !!access.get(key)?.blocked };
+      return { meta, p, done, current, enrolledOn: enrolledAt.get(key), key, isBlocked: !!access.get(key)?.blocked, enrollBlocked: !!access.get(key)?.enrollBlocked };
     }).filter((x): x is NonNullable<typeof x> => !!x);
     return { l, courses, enrolled: courses.length > 0 };
   }), [learners, progress, enrolledAt, access]);
@@ -225,7 +226,7 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
               {filtered.map(({ l, courses }) => (
                 <tr key={l.uid} className="border-t border-slate-100 dark:border-slate-800 align-top">
                   <td className="p-3 min-w-[170px] font-bold text-slate-900 dark:text-white">{l.nom.toLocaleUpperCase('fr-FR')} {l.prenom}<div className="text-xs font-normal text-slate-500">{l.pays}</div>
-                    {courses.length > 0 && <AdminAccesTout uid={l.uid} name={`${l.prenom} ${l.nom.toLocaleUpperCase('fr-FR')}`} courses={courses.map((c) => ({ title: c.meta.title, blocked: c.isBlocked }))} onChange={accessChanged(l.uid)} />}
+                    {courses.length > 0 && <AdminAccesTout uid={l.uid} name={`${l.prenom} ${l.nom.toLocaleUpperCase('fr-FR')}`} courses={courses.map((c) => ({ title: c.meta.title, blocked: c.isBlocked, enrollBlocked: c.enrollBlocked }))} onChange={accessChanged(l.uid)} />}
                   </td>
                   <td className="p-3"><a href={`mailto:${l.email}`} className="text-brand-blue dark:text-sky-300 break-all">{l.email}</a><div className="text-xs">{l.telephone}</div></td>
                   <td className="p-3 text-xs text-slate-600 dark:text-slate-300">{l.formation}{l.niveau ? ` · ${l.niveau}` : ''}<br />{l.activite} · {l.experience}</td>
