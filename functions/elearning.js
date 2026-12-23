@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const DATABASE_ID = 'ai-studio-cicexfcabinetint-be0c0f21-7527-4112-ae7f-82c61d321a9c';
 const ALLOWED_ORIGINS = ['https://cicexf.com', 'https://www.cicexf.com', 'https://cicexf.gestionsaas.org', 'http://localhost:3000', 'http://localhost:5173'];
 const PASS = 80;
+const ADMINS = ['elearningciv@gmail.com', 'cabinetcicexf@gmail.com'];
 
 if (!getApps().length) initializeApp();
 const db = getFirestore(DATABASE_ID);
@@ -65,6 +66,10 @@ function rateLimited(uid, max = 60) {
 }
 
 const progressRef = (uid, courseId) => db.doc(`learners/${uid}/progress/${courseId}`);
+// Inscription à une certification ; « blocked » : accès bloqué par l'administrateur pour cet apprenant et cette certification
+const enrollmentRef = (uid, courseId) => db.doc(`learners/${uid}/enrollments/${courseId}`);
+const isBlocked = (snap) => snap.exists && snap.data().blocked === true;
+const BLOCKED = [403, { error: 'Votre accès à cette formation a été bloqué par le CICEXF. Votre progression est conservée.', blocked: true }];
 
 // Ouverture des certifications : choisie par l'administrateur (elearning_courses/{id}), sinon valeur par défaut du parcours
 async function courseStatus(course) {
@@ -131,7 +136,8 @@ async function handleGrade(uid, email, body) {
 
   return db.runTransaction(async (tx) => {
     const ref = progressRef(uid, course.id);
-    const snap = await tx.get(ref);
+    const [snap, enrollment] = await Promise.all([tx.get(ref), tx.get(enrollmentRef(uid, course.id))]);
+    if (isBlocked(enrollment)) return BLOCKED;
     const prev = snap.exists ? snap.data() : {};
     const scores = prev.scores || {};
     if (!reviewer && !isOpen(course, scores, index, sim)) return [403, { error: 'Cette étape n’est pas encore débloquée' }];
@@ -186,6 +192,8 @@ async function handleCertificate(uid, email, courseId) {
         const cert = await tx.get(db.doc(`certificates/${prog.certificate}`));
         if (cert.exists) return [200, { certificate: serializeCertificate(cert.data()) }];
       }
+      // Un certificat déjà délivré reste valable ; un apprenant bloqué ne peut pas en obtenir un nouveau
+      if (isBlocked(await tx.get(enrollmentRef(uid, course.id)))) return BLOCKED;
       const scores = prog.scores || {};
       if (reviewer ? scores.FINAL === undefined : !course.steps.every((s) => cleared(scores, s.id, sim, course))) {
         return [403, { error: sim || passOf(course) === 0 ? 'Toutes les étapes doivent avoir été passées' : `Toutes les étapes doivent être validées avec ${passOf(course)} % au moins` }];
@@ -234,6 +242,29 @@ async function handleCertificate(uid, email, courseId) {
       tx.set(ref, { certificate: number }, { merge: true });
       return [200, { certificate: serializeCertificate(cert) }];
     });
+}
+
+// Administration : bloquer ou débloquer l'accès d'un apprenant à une certification (sa progression est conservée)
+async function handleBlock({ email, email_verified: verified }, body) {
+  if (!verified || !ADMINS.includes(email)) return [403, { error: 'Accès réservé aux administrateurs' }];
+  const { uid, courseId, blocked } = body;
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || typeof courseId !== 'string' || !/^[a-z0-9-]{3,60}$/.test(courseId) || typeof blocked !== 'boolean') {
+    return [400, { error: 'Demande incomplète' }];
+  }
+  return db.runTransaction(async (tx) => {
+    const ref = enrollmentRef(uid, courseId);
+    const [enrollment, progress] = await Promise.all([tx.get(ref), tx.get(progressRef(uid, courseId))]);
+    if (!enrollment.exists && !progress.exists) return [404, { error: "Ce participant n'est pas inscrit à cette formation." }];
+    const now = Timestamp.now();
+    tx.set(ref, {
+      courseId,
+      // Parcours commencé avant la création des inscriptions
+      ...(enrollment.exists ? {} : { enrolledAt: progress.data().startedAt || now }),
+      blocked,
+      blockedAt: blocked ? now : null
+    }, { merge: true });
+    return [200, { blocked, blockedAt: blocked ? toIso(now) : null }];
+  });
 }
 
 // Corrigé d'un parcours, réservé aux comptes de contrôle (index des bonnes réponses dans l'ordre du fichier public)
@@ -286,9 +317,10 @@ exports.elearning = onRequest(
 
     // Apprenant connecté : jeton Firebase Auth obligatoire
     const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    let uid, email;
+    let uid, email, account;
     try {
-      ({ uid, email } = await getAuth().verifyIdToken(token));
+      account = await getAuth().verifyIdToken(token);
+      ({ uid, email } = account);
     } catch {
       return res.status(401).json({ error: 'Session expirée. Reconnectez-vous.' });
     }
@@ -300,6 +332,7 @@ exports.elearning = onRequest(
       if (body.action === 'grade') out = await handleGrade(uid, email, body);
       else if (body.action === 'certificate') out = await handleCertificate(uid, email, body.courseId);
       else if (body.action === 'review') out = handleReview(email, body.courseId);
+      else if (body.action === 'block') out = await handleBlock(account, body);
       else out = [400, { error: 'Action inconnue' }];
       return res.status(out[0]).json(out[1]);
     } catch (err) {

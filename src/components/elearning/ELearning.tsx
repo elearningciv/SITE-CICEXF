@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Award, BadgeCheck, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock, Download, FolderUp, GraduationCap, Library, Loader2, Lock, LogOut, PauseCircle, Play, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Award, BadgeCheck, Ban, BookOpen, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock, Download, FolderUp, GraduationCap, Library, Loader2, Lock, LogOut, PauseCircle, Play, Search, ShieldCheck, UserRound } from 'lucide-react';
 import {
   CATALOG, COMING_SOON, PASS, courseStatus, isExam, loadCourse, passOf, statsLine, stepQuestionCount,
   type Course, type CourseMeta, type CourseStatus, type CourseStep
@@ -124,6 +124,13 @@ export default function ELearning() {
     return () => { live = false; };
   }, [session]);
 
+  // Registration followed while a course is open: a learner blocked by the administrator leaves it at once
+  const watched = session && courseId && enrollments[courseId] ? courseId : '';
+  useEffect(() => {
+    if (!api || !watched) return;
+    return api.watchEnrollment(watched, (e) => setEnrollments((m) => (m[watched] && !!m[watched].blocked === !!e.blocked ? m : { ...m, [watched]: e })));
+  }, [api, session, watched]);
+
   // Exercises of the training sessions: opened with the link sent to the participants, without an account
   if (view === 'depot') {
     return (
@@ -158,6 +165,7 @@ export default function ELearning() {
   const signedIn = !!session && !!profile;
   // Registered: confirmed registration (or a course already started before registrations existed)
   const isEnrolled = (id: string) => reviewer || !!enrollments[id] || Object.keys(progressOf(id).scores).length > 0 || !!draftOf(id);
+  const isBlocked = (id: string) => !!enrollments[id]?.blocked;
   // Certifications closed by the administrator are hidden (progress kept); deleted ones disappear,
   // except for learners who already passed them (their certificate stays available)
   const statusOf = (id: string): CourseStatus => { const m = metaOf(id); return m ? courseStatus(m, statuses) : 'deleted'; };
@@ -196,12 +204,12 @@ export default function ELearning() {
   if (signedIn && view === 'profil') {
     return shell(<SignupForm api={api} initial={profile} onDone={async () => { await refresh(); go('espace'); }} onLogin={() => {}} />);
   }
-  const certificationsView = <CertificationsView metas={openMetas} noteOf={noteOf} isEnrolled={isEnrolled} go={go} />;
+  const certificationsView = <CertificationsView metas={openMetas} noteOf={noteOf} isEnrolled={isEnrolled} isBlocked={isBlocked} go={go} />;
   if (signedIn && view === 'certifications') return shell(certificationsView);
 
   if (signedIn && view === 'espace') {
     return shell(
-      <EspaceView api={api} metas={mySpace} statusOf={statusOf} enrollments={enrollments} progressOf={progressOf} draftOf={draftOf}
+      <EspaceView api={api} metas={mySpace} statusOf={statusOf} isBlocked={isBlocked} enrollments={enrollments} progressOf={progressOf} draftOf={draftOf}
         profile={profile!} go={go} onCertificate={(id, number) => setProgressFor(id, { ...progressOf(id), certificate: number })} />
     );
   }
@@ -219,6 +227,8 @@ export default function ELearning() {
           onEnrolled={(e) => { setEnrollments((m) => ({ ...m, [e.courseId]: e })); go(`parcours/${e.courseId}`); }} />
       );
     }
+    // Access blocked by the administrator: only a certificate already issued stays available
+    if (isBlocked(courseId) && !(view === 'certificat' && progressOf(courseId).certificate)) return shell(<BlockedNotice meta={meta} go={go} />);
     const course = courses[courseId];
     if (!course) return spinner;
     const progress = progressOf(courseId), draft = draftOf(courseId);
@@ -267,7 +277,7 @@ export default function ELearning() {
   }
 
   const startFor = (id: string) => (!signedIn ? 'inscription' : isEnrolled(id) ? `parcours/${id}` : `inscrire/${id}`);
-  return shell(<HomeView metas={openMetas} noteOf={noteOf} signedIn={signedIn} go={go} startFor={startFor} isEnrolled={isEnrolled} />);
+  return shell(<HomeView metas={openMetas} noteOf={noteOf} signedIn={signedIn} go={go} startFor={startFor} isEnrolled={isEnrolled} isBlocked={isBlocked} />);
 }
 
 /** Sub-tabs of the e-learning: online certifications, exercises to hand in */
@@ -300,6 +310,26 @@ function ClosedNotice({ meta, go }: { meta: CourseMeta; go: (h: string) => void 
   );
 }
 
+/** Access of this learner to this certification blocked by the administrator */
+function BlockedNotice({ meta, go }: { meta: CourseMeta; go: (h: string) => void }) {
+  return (
+    <div className={`${card} max-w-2xl mx-auto p-7 text-center`} role="alert">
+      <Ban className="w-10 h-10 mx-auto text-red-600" />
+      <h1 className="mt-2 text-xl font-extrabold text-slate-900 dark:text-white">Accès bloqué</h1>
+      <p className="mt-1 font-bold text-slate-700 dark:text-slate-300">{meta.title}</p>
+      <p className="mt-2 text-slate-600 dark:text-slate-400">Le CICEXF a bloqué votre accès à cette formation. Votre progression est conservée. Pour en savoir plus, contactez-nous.</p>
+      <div className="mt-5 flex flex-wrap justify-center gap-3">
+        <a href={`https://wa.me/2250701970065?text=${encodeURIComponent(`Bonjour, mon accès à la formation « ${meta.title} » est bloqué. Pouvez-vous m'aider ?`)}`} target="_blank" rel="noopener noreferrer" className={primary}>Contacter le CICEXF</a>
+        <button onClick={() => go('espace')} className={ghost}>Mon espace e-learning</button>
+      </div>
+    </div>
+  );
+}
+
+const BlockedTag = () => (
+  <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800 dark:bg-red-950/60 dark:text-red-300"><Ban className="w-3.5 h-3.5" />Accès bloqué par le CICEXF</span>
+);
+
 const NoOpenCourse = () => (
   <p className={`${card} p-6 text-center text-slate-600 dark:text-slate-400 sm:col-span-2 lg:col-span-3`}>
     Aucune certification n'est ouverte pour le moment. Revenez bientôt : de nouvelles sessions seront annoncées.
@@ -324,8 +354,8 @@ function Shell({ children, simulated, bar, wide }: { children: ReactNode; simula
 // ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
-function HomeView({ metas, noteOf, signedIn, go, startFor, isEnrolled }: {
-  metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; signedIn: boolean; go: (h: string) => void; startFor: (id: string) => string; isEnrolled: (id: string) => boolean;
+function HomeView({ metas, noteOf, signedIn, go, startFor, isEnrolled, isBlocked }: {
+  metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; signedIn: boolean; go: (h: string) => void; startFor: (id: string) => string; isEnrolled: (id: string) => boolean; isBlocked: (id: string) => boolean;
 }) {
   return (
     <>
@@ -363,9 +393,11 @@ function HomeView({ metas, noteOf, signedIn, go, startFor, isEnrolled }: {
         {!metas.length && <NoOpenCourse />}
         {metas.map((c) => (
           <CourseCard key={c.id} meta={c} note={noteOf?.(c.id)}>
-            <button onClick={() => go(startFor(c.id))} className={`${primary} mt-4`}>
-              <Play className="w-4 h-4" />{!signedIn ? 'Commencer gratuitement' : isEnrolled(c.id) ? 'Continuer' : "S'inscrire"}
-            </button>
+            {isBlocked(c.id) ? <div className="mt-4"><BlockedTag /></div> : (
+              <button onClick={() => go(startFor(c.id))} className={`${primary} mt-4`}>
+                <Play className="w-4 h-4" />{!signedIn ? 'Commencer gratuitement' : isEnrolled(c.id) ? 'Continuer' : "S'inscrire"}
+              </button>
+            )}
           </CourseCard>
         ))}
         {COMING_SOON.map((t) => <SoonCard key={t} title={t} />)}
@@ -483,7 +515,7 @@ const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString
 // ---------------------------------------------------------------------------
 // Certifications open for registration
 // ---------------------------------------------------------------------------
-function CertificationsView({ metas, noteOf, isEnrolled, go }: { metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; isEnrolled: (id: string) => boolean; go: (h: string) => void }) {
+function CertificationsView({ metas, noteOf, isEnrolled, isBlocked, go }: { metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; isEnrolled: (id: string) => boolean; isBlocked: (id: string) => boolean; go: (h: string) => void }) {
   return (
     <>
       <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">S'inscrire à une certification</h1>
@@ -492,7 +524,7 @@ function CertificationsView({ metas, noteOf, isEnrolled, go }: { metas: CourseMe
         {!metas.length && <NoOpenCourse />}
         {metas.map((c) => (
           <CourseCard key={c.id} meta={c} note={noteOf?.(c.id)}>
-            {isEnrolled(c.id)
+            {isBlocked(c.id) ? <div className="mt-4"><BlockedTag /></div> : isEnrolled(c.id)
               ? <button onClick={() => go(`parcours/${c.id}`)} className={`${ghost} mt-4`}><CheckCircle2 className="w-4 h-4" />Déjà inscrit : continuer</button>
               : <button onClick={() => go(`inscrire/${c.id}`)} className={`${primary} mt-4`}><ClipboardCheck className="w-4 h-4" />S'inscrire</button>}
           </CourseCard>
@@ -566,8 +598,8 @@ function EnrollView({ api, meta, profile, go, onEnrolled }: {
 // ---------------------------------------------------------------------------
 // Personal training space: only the certifications the learner registered for
 // ---------------------------------------------------------------------------
-function EspaceView({ api, metas, statusOf, enrollments, progressOf, draftOf, profile, go, onCertificate }: {
-  api: ElearningApi; metas: CourseMeta[]; statusOf: (id: string) => CourseStatus; enrollments: Record<string, Enrollment>; progressOf: (id: string) => Progress; draftOf: (id: string) => Draft | null;
+function EspaceView({ api, metas, statusOf, isBlocked, enrollments, progressOf, draftOf, profile, go, onCertificate }: {
+  api: ElearningApi; metas: CourseMeta[]; statusOf: (id: string) => CourseStatus; isBlocked: (id: string) => boolean; enrollments: Record<string, Enrollment>; progressOf: (id: string) => Progress; draftOf: (id: string) => Draft | null;
   profile: LearnerProfile; go: (h: string) => void; onCertificate: (courseId: string, number: string) => void;
 }) {
   const [certs, setCerts] = useState<Record<string, Certificate | null>>({});
@@ -639,17 +671,17 @@ function EspaceView({ api, metas, statusOf, enrollments, progressOf, draftOf, pr
             <Illustration id={c.id} bleed="-mx-5 -mt-5 mb-4" ratio="aspect-[16/5]" />
             <span className="text-[11px] font-extrabold tracking-wider uppercase text-brand-blue dark:text-sky-300">{c.domain}</span>
             <h3 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">{c.title}</h3>
-            {statusOf(c.id) !== 'open' && <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 px-2.5 py-1 text-xs font-bold"><PauseCircle className="w-3.5 h-3.5" />Momentanément fermée : votre progression est conservée</p>}
+            {isBlocked(c.id) ? <p className="mt-1 flex"><BlockedTag /></p> : statusOf(c.id) !== 'open' && <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 px-2.5 py-1 text-xs font-bold"><PauseCircle className="w-3.5 h-3.5" />Momentanément fermée : votre progression est conservée</p>}
             {enrollments[c.id]?.enrolledAt && <p className="text-xs text-slate-500">Inscrit le {fmtDate(enrollments[c.id].enrolledAt)}</p>}
             <div className="mt-3 flex items-center gap-3">
               <div className="flex-1 h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"><i className="block h-full bg-amber-400" style={{ width: `${pct}%` }} /></div>
               <strong className="text-sm text-brand-blue dark:text-sky-300">{pct} %</strong>
             </div>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{done} étape{done > 1 ? 's' : ''} validée{done > 1 ? 's' : ''} sur {c.steps.length}{current ? ` · prochaine étape : ${current.title}` : ''}</p>
-            {d && <p className="mt-2 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-3 py-2 text-sm text-slate-800 dark:text-slate-200"><strong>Reprise enregistrée :</strong> {draftWhere(c, d)}</p>}
+            {d && !isBlocked(c.id) && <p className="mt-2 rounded-xl bg-sky-50 dark:bg-sky-950/40 px-3 py-2 text-sm text-slate-800 dark:text-slate-200"><strong>Reprise enregistrée :</strong> {draftWhere(c, d)}</p>}
             <div className="mt-4 flex flex-wrap gap-3">
-              <button disabled={statusOf(c.id) !== 'open'} onClick={() => go(d ? `etape/${c.id}/${d.stepId}` : current ? `etape/${c.id}/${current.id}` : `parcours/${c.id}`)} className={primary}><Play className="w-4 h-4" />{d ? 'Reprendre là où je me suis arrêté' : done ? 'Continuer' : 'Commencer'}</button>
-              <button onClick={() => go(`parcours/${c.id}`)} className={ghost}>Voir le parcours</button>
+              {isBlocked(c.id) ? <button onClick={() => go(`parcours/${c.id}`)} className={ghost}>En savoir plus</button> : <><button disabled={statusOf(c.id) !== 'open'} onClick={() => go(d ? `etape/${c.id}/${d.stepId}` : current ? `etape/${c.id}/${current.id}` : `parcours/${c.id}`)} className={primary}><Play className="w-4 h-4" />{d ? 'Reprendre là où je me suis arrêté' : done ? 'Continuer' : 'Commencer'}</button>
+              <button onClick={() => go(`parcours/${c.id}`)} className={ghost}>Voir le parcours</button></>}
             </div>
           </div>
         ))}
@@ -670,11 +702,12 @@ function EspaceView({ api, metas, statusOf, enrollments, progressOf, draftOf, pr
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><dt className="text-slate-500">Délivré le</dt><dd className="font-extrabold text-slate-900 dark:text-white">{cert ? fmtDate(cert.issuedAt) : p.certificate ? '…' : '—'}</dd></div>
               </dl>
               <div className="mt-4 flex flex-wrap gap-3">
-                <button onClick={() => download(c.id)} disabled={busy === c.id} className={primary}>
+                {isBlocked(c.id) && <BlockedTag />}
+                {(p.certificate || !isBlocked(c.id)) && <button onClick={() => download(c.id)} disabled={busy === c.id} className={primary}>
                   {busy === c.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}{p.certificate ? 'Télécharger mon certificat (PDF)' : 'Obtenir mon certificat'}
-                </button>
+                </button>}
                 {p.certificate && <button onClick={() => go(`verifier/${p.certificate}`)} className={ghost}><ShieldCheck className="w-4 h-4" />Vérifier</button>}
-                <button onClick={() => go(`parcours/${c.id}`)} className={ghost}>Revoir le parcours</button>
+                {!isBlocked(c.id) && <button onClick={() => go(`parcours/${c.id}`)} className={ghost}>Revoir le parcours</button>}
               </div>
             </div>
           );

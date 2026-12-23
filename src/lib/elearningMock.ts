@@ -4,7 +4,7 @@ import { PASS } from '../data/elearning';
 import { PRACTICE_PASS, PRACTICE_WEIGHTS, loadPractice } from '../data/elearning/practice';
 import { passOf } from '../data/elearning';
 import { combinedNote, practiceResult } from './practiceScore';
-import type { Answers, Certificate, ElearningApi, LearnerProfile, LearnerSession, Progress } from './elearningApi';
+import type { Answers, Certificate, ElearningApi, Enrollment, LearnerProfile, LearnerSession, Progress } from './elearningApi';
 import type { CourseStatus } from '../data/elearning';
 import { EMPTY_PROGRESS, ElearningError, isReviewerEmail, localDraft, localPractice } from './elearningApi';
 
@@ -24,7 +24,7 @@ interface Store {
   session: string | null;
   progress: Record<string, Record<string, Progress & { lastScores?: Record<string, number> }>>;
   certificates: Record<string, Certificate & { uid: string }>;
-  enrollments?: Record<string, Record<string, { courseId: string; enrolledAt: string }>>;
+  enrollments?: Record<string, Record<string, Enrollment>>;
   counter: number;
 }
 
@@ -41,6 +41,8 @@ const load = (): Store => {
   }
 };
 const save = (s: Store) => localStorage.setItem(KEY, JSON.stringify(s));
+/** Local test of a blocked learner: set "blocked": true on the registration in localStorage.cicexf_elearning_simulation */
+const BLOCKED = 'Votre accès à cette formation a été bloqué par le CICEXF. Votre progression est conservée.';
 const wait = () => new Promise((r) => setTimeout(r, 250));
 const authError = (code: string) => Object.assign(new Error(code), { code });
 
@@ -125,6 +127,7 @@ export function createMockApi(): ElearningApi {
       const sim = reviewer || isSim(courseId);
       const status = mockStatuses()[courseId] || course.defaultStatus || 'open';
       if (status !== 'open' && !reviewer) throw new ElearningError(status === 'deleted' ? "Cette certification n'est plus disponible." : 'Cette certification est momentanément fermée.');
+      if (s.enrollments?.[id]?.[courseId]?.blocked) throw new ElearningError(BLOCKED);
       const prev = s.progress[id]?.[courseId] || { ...EMPTY_PROGRESS };
       const index = course.steps.findIndex((x) => x.id === stepId);
       if (index < 0) throw new ElearningError('Étape introuvable');
@@ -157,6 +160,7 @@ export function createMockApi(): ElearningApi {
       if (!me) throw new ElearningError('Session expirée. Reconnectez-vous.');
       const prog = s.progress[me.uid]?.[courseId];
       if (prog?.certificate && s.certificates[prog.certificate]) return s.certificates[prog.certificate];
+      if (s.enrollments?.[me.uid]?.[courseId]?.blocked) throw new ElearningError(BLOCKED);
       const reviewer = await isReviewerEmail(me.email);
       const sim = reviewer || isSim(courseId);
       if (!prog || (reviewer ? prog.scores.FINAL === undefined : !course.steps.every((x) => prog.scores[x.id] !== undefined && (sim || prog.scores[x.id] >= passOf(course))))) throw new ElearningError('Toutes les étapes doivent être validées avec 80 % au moins');
@@ -212,6 +216,11 @@ export function createMockApi(): ElearningApi {
       s.enrollments[me.uid][courseId] = e;
       save(s);
       return e;
+    },
+    watchEnrollment(courseId, cb) {
+      const read = () => { const me = current(), e = me && load().enrollments?.[me.uid]?.[courseId]; if (e) cb(e); };
+      const timer = setInterval(read, 1000);
+      return () => clearInterval(timer);
     },
     async getDraft(courseId) {
       const me = current();

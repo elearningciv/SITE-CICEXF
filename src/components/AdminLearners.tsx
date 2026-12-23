@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { collection, collectionGroup, getDocs, Timestamp } from 'firebase/firestore';
-import { Archive, Award, Ban, ClipboardList, Download, ExternalLink, FolderUp, GraduationCap, Loader2, PauseCircle, PlayCircle, RefreshCw, Search, Trash2, Users } from 'lucide-react';
+import { Archive, Award, Ban, ClipboardList, Download, ExternalLink, FolderUp, GraduationCap, Loader2, LockOpen, PauseCircle, PlayCircle, RefreshCw, Search, Trash2, Users } from 'lucide-react';
 import { db } from '../firebase';
 import { CATALOG, PASS, courseStatus, passOf, type CourseStatus } from '../data/elearning';
 import { hasPractice } from '../data/elearning/practice';
@@ -10,7 +10,7 @@ const AdminPractice = lazy(() => import('./AdminPractice'));
 // Exercises handed in as ZIP files by the participants of the training sessions
 const AdminExercices = lazy(() => import('./AdminExercices'));
 const PracticeFollowUp = lazy(() => import('./AdminPractice').then((m) => ({ default: m.PracticeFollowUp })));
-import { setCourseStatus, useCourseStatuses } from '../lib/elearningCourses';
+import { setCourseStatus, setLearnerBlocked, useCourseStatuses } from '../lib/elearningCourses';
 import type { Certificate } from '../lib/elearningApi';
 
 /** Admin tab "E-learning": learners and their progress, exercises to hand in, opening of the certifications, archive of all certificates */
@@ -35,6 +35,10 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
   const [progress, setProgress] = useState<Map<string, LearnerProgress>>(new Map());
   const [certificates, setCertificates] = useState<IssuedCertificate[]>([]);
   const [enrolledAt, setEnrolledAt] = useState<Map<string, Timestamp | undefined>>(new Map());
+  // Learners whose access to a certification is blocked: "uid/course" → date of the blocking
+  const [blocked, setBlocked] = useState<Map<string, Date | null>>(new Map());
+  const [blocking, setBlocking] = useState('');
+  const [blockError, setBlockError] = useState<{ key: string; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
@@ -74,6 +78,8 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
         return [`${uid}/${d.id}`, { uid, courseId: d.id, ...(d.data() as Omit<LearnerProgress, 'uid' | 'courseId'>) }] as [string, LearnerProgress];
       })));
       setEnrolledAt(new Map(docsOf(3).map((d) => [`${d.ref.parent.parent?.id}/${d.id}`, d.data().enrolledAt as Timestamp | undefined])));
+      setBlocked(new Map(docsOf(3).filter((d) => d.data().blocked === true)
+        .map((d) => [`${d.ref.parent.parent?.id}/${d.id}`, (d.data().blockedAt as Timestamp | undefined)?.toDate() ?? null] as [string, Date | null])));
       setCertificates(docsOf(2).map((d) => d.data() as IssuedCertificate)
         .sort((a, b) => (b.issuedAt?.toMillis() ?? 0) - (a.issuedAt?.toMillis() ?? 0)));
       if (failed.length) {
@@ -100,26 +106,41 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
       const cleared = (id: string) => p?.scores?.[id] !== undefined && p.scores[id] >= pass;
       const done = p ? meta.steps.filter((s) => cleared(s.id)).length : 0;
       const current = meta.steps.find((s) => !cleared(s.id));
-      return { meta, p, done, current, enrolledOn: enrolledAt.get(key) };
+      return { meta, p, done, current, enrolledOn: enrolledAt.get(key), key, isBlocked: blocked.has(key), blockedOn: blocked.get(key) };
     }).filter((x): x is NonNullable<typeof x> => !!x);
     return { l, courses, enrolled: courses.length > 0 };
-  }), [learners, progress, enrolledAt]);
+  }), [learners, progress, enrolledAt, blocked]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter(({ l, courses }) => [l.nom, l.prenom, l.email, l.telephone, l.pays, l.formation, l.niveau || '', l.activite, ...courses.map((c) => `${c.meta.title} ${c.p?.certificate || ''}`)].join(' ').toLowerCase().includes(q));
+    return rows.filter(({ l, courses }) => [l.nom, l.prenom, l.email, l.telephone, l.pays, l.formation, l.niveau || '', l.activite, ...courses.map((c) => `${c.meta.title} ${c.p?.certificate || ''} ${c.isBlocked ? 'accès bloqué' : ''}`)].join(' ').toLowerCase().includes(q));
   }, [rows, search]);
 
   const started = rows.filter((r) => r.enrolled).length;
 
+  const toggleBlock = async (l: Learner, courseId: string, title: string, block: boolean) => {
+    const name = `${l.prenom} ${l.nom.toLocaleUpperCase('fr-FR')}`;
+    if (block && !window.confirm(`Bloquer ${name} sur la formation « ${title} » ?\n\nCette personne ne pourra plus ouvrir les cours, faire les quiz ni obtenir le certificat de cette formation. Sa progression est conservée et ses autres formations restent ouvertes.\n\nVous pourrez la débloquer à tout moment.`)) return;
+    const key = `${l.uid}/${courseId}`;
+    setBlocking(key); setBlockError(null);
+    try {
+      const at = await setLearnerBlocked(l.uid, courseId, block);
+      setBlocked((m) => { const n = new Map(m); if (block) n.set(key, at); else n.delete(key); return n; });
+    } catch (e) {
+      setBlockError({ key, text: (e as Error).message });
+    } finally {
+      setBlocking('');
+    }
+  };
+
   const exportCsv = () => {
-    const head = ['Nom', 'Prénom', 'Téléphone', 'E-mail', 'Pays', "Domaine d'activité", 'Domaine de formation', "Niveau d'études", 'Expérience', 'Compte créé le', 'Certification', 'Inscrit le', 'Étapes validées', 'Certificat'];
+    const head = ['Nom', 'Prénom', 'Téléphone', 'E-mail', 'Pays', "Domaine d'activité", 'Domaine de formation', "Niveau d'études", 'Expérience', 'Compte créé le', 'Certification', 'Inscrit le', 'Étapes validées', 'Certificat', 'Accès'];
     const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const base = (l: Learner) => [l.nom, l.prenom, l.telephone, l.email, l.pays, l.activite, l.formation, l.niveau || '', l.experience, fmt(l.createdAt)];
     const lines = [head, ...rows.flatMap(({ l, courses }) => courses.length
-      ? courses.map((c) => [...base(l), c.meta.title, fmt(c.enrolledOn), `${c.done}/${c.meta.steps.length}`, c.p?.certificate || ''])
-      : [[...base(l), '', '', '', '']])]
+      ? courses.map((c) => [...base(l), c.meta.title, fmt(c.enrolledOn), `${c.done}/${c.meta.steps.length}`, c.p?.certificate || '', c.isBlocked ? 'Bloqué' : 'Ouvert'])
+      : [[...base(l), '', '', '', '', '']])]
       .map((r) => r.map(cell).join(';'));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `apprenants-elearning-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -190,7 +211,7 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un apprenant, un pays, un numéro de certificat…"
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un apprenant, une formation, un certificat, « bloqué »…"
             className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
         </div>
         <button onClick={() => setReload((n) => n + 1)} className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold"><RefreshCw className="w-4 h-4" />Actualiser</button>
@@ -214,8 +235,8 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
                   <td className="p-3 whitespace-nowrap">{fmt(l.createdAt)}</td>
                   <td className="p-3 min-w-[220px]">
                     {!courses.length && <span className="text-xs text-slate-500">Pas encore inscrit à une certification</span>}
-                    {courses.map(({ meta, p, done, current, enrolledOn }) => (
-                      <div key={meta.id} className="mb-2 last:mb-0">
+                    {courses.map(({ meta, p, done, current, enrolledOn, key, isBlocked, blockedOn }) => (
+                      <div key={meta.id} className="mb-3 last:mb-0">
                         <div className="text-xs font-bold text-slate-800 dark:text-slate-200">{meta.title}</div>
                         {hasPractice(meta.id) && (
                           <button onClick={() => setPracticeOf({ uid: l.uid, name: `${l.prenom} ${l.nom.toLocaleUpperCase('fr-FR')}`, courseId: meta.id })}
@@ -225,6 +246,15 @@ export default function AdminLearners({ formations }: { formations: any[] }) {
                         )}
                         <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><i className="block h-full bg-brand-blue" style={{ width: `${(done / meta.steps.length) * 100}%` }} /></div>
                         <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{done}/{meta.steps.length} étapes{p && current ? ` · en cours : ${current.title.split(' : ')[0]}${p.scores?.[current.id] !== undefined ? ` (${p.scores[current.id]} %)` : ''}` : !p ? ' · pas commencé' : ''}{enrolledOn ? ` · inscrit le ${fmt(enrolledOn)}` : ''}</div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                          {isBlocked && <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-800 dark:bg-red-950/60 dark:text-red-300"><Ban className="w-3.5 h-3.5" />Accès bloqué{blockedOn ? ` le ${blockedOn.toLocaleDateString('fr-FR')}` : ''}</span>}
+                          <button onClick={() => toggleBlock(l, meta.id, meta.title, !isBlocked)} disabled={!!blocking}
+                            aria-label={`${isBlocked ? 'Débloquer' : 'Bloquer'} ${l.prenom} ${l.nom} sur la formation ${meta.title}`}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-50 cursor-pointer ${isBlocked ? 'border-emerald-300 text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40' : 'border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40'}`}>
+                            {blocking === key ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : isBlocked ? <LockOpen className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}{isBlocked ? 'Débloquer' : 'Bloquer'}
+                          </button>
+                        </div>
+                        {blockError?.key === key && <p className="mt-1 text-xs font-bold text-red-700 dark:text-red-400" role="alert">{blockError.text}</p>}
                       </div>
                     ))}
                   </td>

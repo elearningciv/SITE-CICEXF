@@ -35,6 +35,11 @@ Le propriétaire veut que chaque travail sur le site soit publié directement, s
 - Fonction `depotExercice` (`functions/exercices.js`, déployée par le workflow, séparée de `elearning`) : exercices et dépôts dans Firestore `exercices` et `exercices/<id>/depots`, fichiers dans Storage `exercices/depots/<id>/` (`exercices/attente/` : envois inachevés, effacés après 2 jours). Le site n'y accède jamais directement : aucune règle à ajouter. Le fichier va du navigateur à Storage par une adresse d'envoi à usage unique, qui permet de reprendre après une coupure.
 - Contrôle en ligne sans donnée réelle : exercice `essai` (ZIP de 1 Mo au plus, vérifié puis effacé, rien n'est enregistré).
 
+## E-learning : bloquer un participant sur une formation
+
+- Demande du propriétaire (23/12/2026) : administration › E-learning › Apprenants, bouton « Bloquer » / « Débloquer » sous chaque formation d'un participant (`AdminLearners.tsx`, `setLearnerBlocked` dans `src/lib/elearningCourses.ts`).
+- Le blocage est écrit par la fonction `elearning` (action `block`, administrateurs seulement) dans l'inscription `learners/<uid>/enrollments/<formation>` (`blocked`, `blockedAt`) ; aucune règle Firestore à changer. La fonction refuse alors les quiz et tout nouveau certificat ; la progression et un certificat déjà délivré sont conservés, les autres formations restent ouvertes. Le site suit l'inscription en direct (`watchEnrollment`) : le participant sort de la formation aussitôt.
+
 ## Communication
 
 Le propriétaire écrit en français, souvent depuis son téléphone. Répondre en français, en phrases courtes et simples, sans longues explications.

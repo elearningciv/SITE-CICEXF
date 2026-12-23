@@ -61,7 +61,11 @@ export interface Certificate {
 /** answers[moduleId][quizIndex][questionIndex] = index of the chosen answer */
 export type Answers = Record<string, number[][]>;
 /** Registration to a certification (confirmed by the learner) */
-export interface Enrollment { courseId: string; enrolledAt: string }
+export interface Enrollment {
+  courseId: string; enrolledAt: string;
+  /** Access to this certification blocked by the administrator (enforced by the server) */
+  blocked?: boolean;
+}
 /** A chapter or exam in progress, saved so that the learner can resume it later (on any device) */
 export interface Draft {
   stepId: string;
@@ -88,6 +92,8 @@ export interface ElearningApi {
   issueCertificate(courseId: string): Promise<Certificate>;
   getEnrollments(): Promise<Record<string, Enrollment>>;
   enroll(courseId: string): Promise<Enrollment>;
+  /** Follows the registration while the course is open: a blocked learner leaves the course at once */
+  watchEnrollment(courseId: string, cb: (e: Enrollment) => void): () => void;
   getDraft(courseId: string): Promise<Draft | null>;
   /** Saved at once in this browser, and in the account a moment later */
   saveDraft(courseId: string, draft: Draft): void;
@@ -217,7 +223,9 @@ async function createFirebaseApi(): Promise<ElearningApi> {
     import('../firebase')
   ]);
   const { onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } = authMod;
-  const { doc, getDoc, getDocs, setDoc, deleteDoc, collection, serverTimestamp } = fs;
+  const { doc, getDoc, getDocs, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp } = fs;
+  const enrollmentOf = (courseId: string, d: Record<string, any>): Enrollment =>
+    ({ courseId, enrolledAt: toIso(d.enrolledAt) || '', ...(d.blocked === true ? { blocked: true } : {}) });
   const draftTimers: Record<string, ReturnType<typeof setTimeout>> = {};
   const draftRef = (uid: string, courseId: string) => doc(learnerDb, 'learners', uid, 'drafts', courseId);
   const practiceRef = (uid: string, courseId: string) => doc(learnerDb, 'learners', uid, 'practice', courseId);
@@ -312,7 +320,14 @@ async function createFirebaseApi(): Promise<ElearningApi> {
       const u = learnerAuth.currentUser;
       if (!u) return {};
       const snap = await getDocs(collection(learnerDb, 'learners', u.uid, 'enrollments'));
-      return Object.fromEntries(snap.docs.map((d) => [d.id, { courseId: d.id, enrolledAt: toIso(d.data().enrolledAt) || '' }]));
+      return Object.fromEntries(snap.docs.map((d) => [d.id, enrollmentOf(d.id, d.data())]));
+    },
+    watchEnrollment(courseId, cb) {
+      const u = learnerAuth.currentUser;
+      if (!u) return () => {};
+      return onSnapshot(doc(learnerDb, 'learners', u.uid, 'enrollments', courseId),
+        (snap) => { if (snap.exists()) cb(enrollmentOf(courseId, snap.data({ serverTimestamps: 'estimate' }))); },
+        (e) => console.warn('Inscription non suivie :', e?.code));
     },
     async enroll(courseId) {
       const u = learnerAuth.currentUser;
@@ -320,7 +335,7 @@ async function createFirebaseApi(): Promise<ElearningApi> {
       const ref = doc(learnerDb, 'learners', u.uid, 'enrollments', courseId);
       const existing = await getDoc(ref);
       if (!existing.exists()) await setDoc(ref, { courseId, enrolledAt: serverTimestamp() });
-      return { courseId, enrolledAt: existing.exists() ? toIso(existing.data().enrolledAt) || '' : new Date().toISOString() };
+      return existing.exists() ? enrollmentOf(courseId, existing.data()) : { courseId, enrolledAt: new Date().toISOString() };
     },
     async getDraft(courseId) {
       const u = learnerAuth.currentUser;
