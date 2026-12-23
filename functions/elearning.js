@@ -216,7 +216,8 @@ async function handleCertificate(uid, email, courseId) {
         if (!(await tx.get(db.doc(`certificates/${candidate}`))).exists) number = candidate;
       }
       if (!number) throw new Error('Numéro de certificat indisponible');
-      const values = course.steps.map((s) => scores[s.id]);
+      // Comptes de contrôle : seules les étapes passées comptent (les autres n'ont pas de note)
+      const values = course.steps.map((s) => scores[s.id]).filter((v) => v !== undefined);
       const quizAverage = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
       // Note finale : quiz et examens, pondérés avec les travaux pratiques quand ils comptent
       const average = practice ? Math.round(quizAverage * (1 - practice.weight) + practice.average * practice.weight) : quizAverage;

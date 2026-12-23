@@ -203,7 +203,8 @@ export function drawCertificate({ jsPDF, QRCode }: CertificateLibs, c: Certifica
   // Result obtained: larger and underlined (the number of chapters and modules is not shown)
   y += 9;
   const label = 'Résultat obtenu : ';
-  const score = `${c.average} %`;
+  // Specimens of control accounts issued before December 2026 may have no average
+  const score = Number.isFinite(c.average) ? `${c.average} %` : '—';
   doc.setFont('times', 'bold');
   doc.setFontSize(17);
   const labelW = doc.getTextWidth(label);

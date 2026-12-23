@@ -187,7 +187,7 @@ function drawCertificate({ jsPDF, QRCode }, c, { logo, signature }) {
   }
   y += 9;
   const label = "Résultat obtenu : ";
-  const score = `${c.average} %`;
+  const score = Number.isFinite(c.average) ? `${c.average} %` : "—";
   doc.setFont("times", "bold");
   doc.setFontSize(17);
   const labelW = doc.getTextWidth(label);

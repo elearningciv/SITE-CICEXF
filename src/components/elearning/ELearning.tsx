@@ -5,7 +5,7 @@ import {
   type Course, type CourseMeta, type CourseStatus, type CourseStep
 } from '../../data/elearning';
 import {
-  CERTIFICATE_EXAMPLE, CERTIFICATE_RE, EMPTY_PROGRESS, getElearningApi, isAnswerViewerEmail, isReviewerEmail, learnerErrorMessage, stepCleared, unreadMessages,
+  CERTIFICATE_EXAMPLE, CERTIFICATE_RE, EMPTY_PROGRESS, getElearningApi, isAnswerViewerEmail, isReviewerEmail, learnerErrorMessage, noteText, stepCleared, unreadMessages,
   type Certificate, type Draft, type ElearningApi, type Enrollment, type LearnerProfile, type LearnerSession, type Progress
 } from '../../lib/elearningApi';
 import { LoginForm, SignupForm } from './ElearningForms';
@@ -93,6 +93,13 @@ export default function ELearning() {
       .catch(() => setLoadError("Ce parcours n'a pas pu se charger. Vérifiez votre connexion puis rechargez la page."));
   }, [courseId, courses]);
 
+  // Registrations followed live: a learner blocked by the administrator leaves the course at once, and a message shows
+  // without reloading. Declared before the first loading, which then uses the same database read.
+  useEffect(() => {
+    if (!api || !session) return;
+    return api.watchEnrollments((e) => setEnrollments((m) => (JSON.stringify(m) === JSON.stringify(e) ? m : e)));
+  }, [api, session]);
+
   // Profile, registrations and progress of the signed-in learner (every course)
   const request = useRef(0);
   const refresh = useCallback(async () => {
@@ -124,13 +131,6 @@ export default function ELearning() {
     isAnswerViewerEmail(session?.email).then((r) => live && setAnswerViewer(r)).catch(() => live && setAnswerViewer(false));
     return () => { live = false; };
   }, [session]);
-
-  // Registration followed while a course is open: a learner blocked by the administrator leaves it at once
-  const watched = session && courseId && enrollments[courseId] ? courseId : '';
-  useEffect(() => {
-    if (!api || !watched) return;
-    return api.watchEnrollment(watched, (e) => setEnrollments((m) => (JSON.stringify(m[watched]) === JSON.stringify(e) ? m : { ...m, [watched]: e })));
-  }, [api, session, watched]);
 
   // Exercises of the training sessions: opened with the link sent to the participants, without an account
   if (view === 'depot') {
@@ -168,6 +168,7 @@ export default function ELearning() {
   // Registered: confirmed registration (or a course already started before registrations existed)
   const isEnrolled = (id: string) => reviewer || !!enrollments[id] || Object.keys(progressOf(id).scores).length > 0 || !!draftOf(id);
   const isBlocked = (id: string) => !!enrollments[id]?.blocked;
+  const blockedTag = (id: string) => <BlockedTag enrollment={enrollments[id]} go={go} />;
   // Certifications closed by the administrator are hidden (progress kept); deleted ones disappear,
   // except for learners who already passed them (their certificate stays available)
   const statusOf = (id: string): CourseStatus => { const m = metaOf(id); return m ? courseStatus(m, statuses) : 'deleted'; };
@@ -206,7 +207,7 @@ export default function ELearning() {
   if (signedIn && view === 'profil') {
     return shell(<SignupForm api={api} initial={profile} onDone={async () => { await refresh(); go('espace'); }} onLogin={() => {}} />);
   }
-  const certificationsView = <CertificationsView metas={openMetas} noteOf={noteOf} isEnrolled={isEnrolled} isBlocked={isBlocked} go={go} />;
+  const certificationsView = <CertificationsView metas={openMetas} noteOf={noteOf} isEnrolled={isEnrolled} isBlocked={isBlocked} blockedTag={blockedTag} go={go} />;
   if (signedIn && view === 'certifications') return shell(certificationsView);
 
   if (signedIn && view === 'messages') {
@@ -217,7 +218,7 @@ export default function ELearning() {
   }
   if (signedIn && view === 'espace') {
     return shell(
-      <EspaceView unread={unread} api={api} metas={mySpace} statusOf={statusOf} isBlocked={isBlocked} enrollments={enrollments} progressOf={progressOf} draftOf={draftOf}
+      <EspaceView unread={unread} api={api} metas={mySpace} statusOf={statusOf} isBlocked={isBlocked} blockedTag={blockedTag} enrollments={enrollments} progressOf={progressOf} draftOf={draftOf}
         profile={profile!} go={go} onCertificate={(id, number) => setProgressFor(id, { ...progressOf(id), certificate: number })} />
     );
   }
@@ -285,7 +286,7 @@ export default function ELearning() {
   }
 
   const startFor = (id: string) => (!signedIn ? 'inscription' : isEnrolled(id) ? `parcours/${id}` : `inscrire/${id}`);
-  return shell(<HomeView metas={openMetas} noteOf={noteOf} signedIn={signedIn} go={go} startFor={startFor} isEnrolled={isEnrolled} isBlocked={isBlocked} />);
+  return shell(<HomeView metas={openMetas} noteOf={noteOf} signedIn={signedIn} go={go} startFor={startFor} isEnrolled={isEnrolled} isBlocked={isBlocked} blockedTag={blockedTag} />);
 }
 
 /** Sub-tabs of the e-learning: online certifications, exercises to hand in */
@@ -336,9 +337,21 @@ function BlockedNotice({ meta, enrollment, go }: { meta: CourseMeta; enrollment?
   );
 }
 
-const BlockedTag = () => (
-  <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800 dark:bg-red-950/60 dark:text-red-300"><Ban className="w-3.5 h-3.5" />Accès bloqué par le CICEXF</span>
-);
+/** « Accès bloqué » on a certification card, with the message of the CICEXF when there is one */
+function BlockedTag({ enrollment, go }: { enrollment?: Enrollment; go: (h: string) => void }) {
+  const count = enrollment?.messages?.length || 0;
+  const unread = enrollment ? unreadMessages(enrollment).length : 0;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800 dark:bg-red-950/60 dark:text-red-300"><Ban className="w-3.5 h-3.5" />Accès bloqué par le CICEXF</span>
+      {count > 0 && (
+        <button onClick={() => go('messages')} className="inline-flex items-center gap-1.5 rounded-xl bg-red-700 px-3.5 py-2 text-sm font-extrabold text-white hover:bg-red-800 cursor-pointer">
+          <Mail className="w-4 h-4" />{count > 1 ? 'Lire les messages du CICEXF' : 'Lire le message du CICEXF'}{unread > 0 && <span className="rounded-full bg-white px-1.5 text-[11px] text-red-800">Nouveau</span>}
+        </button>
+      )}
+    </div>
+  );
+}
 
 const NoOpenCourse = () => (
   <p className={`${card} p-6 text-center text-slate-600 dark:text-slate-400 sm:col-span-2 lg:col-span-3`}>
@@ -364,8 +377,8 @@ function Shell({ children, simulated, bar, wide }: { children: ReactNode; simula
 // ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
-function HomeView({ metas, noteOf, signedIn, go, startFor, isEnrolled, isBlocked }: {
-  metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; signedIn: boolean; go: (h: string) => void; startFor: (id: string) => string; isEnrolled: (id: string) => boolean; isBlocked: (id: string) => boolean;
+function HomeView({ metas, noteOf, signedIn, go, startFor, isEnrolled, isBlocked, blockedTag }: {
+  metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; signedIn: boolean; go: (h: string) => void; startFor: (id: string) => string; isEnrolled: (id: string) => boolean; isBlocked: (id: string) => boolean; blockedTag: (id: string) => ReactNode;
 }) {
   return (
     <>
@@ -403,7 +416,7 @@ function HomeView({ metas, noteOf, signedIn, go, startFor, isEnrolled, isBlocked
         {!metas.length && <NoOpenCourse />}
         {metas.map((c) => (
           <CourseCard key={c.id} meta={c} note={noteOf?.(c.id)}>
-            {isBlocked(c.id) ? <div className="mt-4"><BlockedTag /></div> : (
+            {isBlocked(c.id) ? <div className="mt-4">{blockedTag(c.id)}</div> : (
               <button onClick={() => go(startFor(c.id))} className={`${primary} mt-4`}>
                 <Play className="w-4 h-4" />{!signedIn ? 'Commencer gratuitement' : isEnrolled(c.id) ? 'Continuer' : "S'inscrire"}
               </button>
@@ -573,7 +586,7 @@ const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString
 // ---------------------------------------------------------------------------
 // Certifications open for registration
 // ---------------------------------------------------------------------------
-function CertificationsView({ metas, noteOf, isEnrolled, isBlocked, go }: { metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; isEnrolled: (id: string) => boolean; isBlocked: (id: string) => boolean; go: (h: string) => void }) {
+function CertificationsView({ metas, noteOf, isEnrolled, isBlocked, blockedTag, go }: { metas: CourseMeta[]; noteOf?: (id: string) => string | undefined; isEnrolled: (id: string) => boolean; isBlocked: (id: string) => boolean; blockedTag: (id: string) => ReactNode; go: (h: string) => void }) {
   return (
     <>
       <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">S'inscrire à une certification</h1>
@@ -582,7 +595,7 @@ function CertificationsView({ metas, noteOf, isEnrolled, isBlocked, go }: { meta
         {!metas.length && <NoOpenCourse />}
         {metas.map((c) => (
           <CourseCard key={c.id} meta={c} note={noteOf?.(c.id)}>
-            {isBlocked(c.id) ? <div className="mt-4"><BlockedTag /></div> : isEnrolled(c.id)
+            {isBlocked(c.id) ? <div className="mt-4">{blockedTag(c.id)}</div> : isEnrolled(c.id)
               ? <button onClick={() => go(`parcours/${c.id}`)} className={`${ghost} mt-4`}><CheckCircle2 className="w-4 h-4" />Déjà inscrit : continuer</button>
               : <button onClick={() => go(`inscrire/${c.id}`)} className={`${primary} mt-4`}><ClipboardCheck className="w-4 h-4" />S'inscrire</button>}
           </CourseCard>
@@ -656,8 +669,8 @@ function EnrollView({ api, meta, profile, go, onEnrolled }: {
 // ---------------------------------------------------------------------------
 // Personal training space: only the certifications the learner registered for
 // ---------------------------------------------------------------------------
-function EspaceView({ unread, api, metas, statusOf, isBlocked, enrollments, progressOf, draftOf, profile, go, onCertificate }: {
-  unread: number; api: ElearningApi; metas: CourseMeta[]; statusOf: (id: string) => CourseStatus; isBlocked: (id: string) => boolean; enrollments: Record<string, Enrollment>; progressOf: (id: string) => Progress; draftOf: (id: string) => Draft | null;
+function EspaceView({ unread, api, metas, statusOf, isBlocked, blockedTag, enrollments, progressOf, draftOf, profile, go, onCertificate }: {
+  unread: number; api: ElearningApi; metas: CourseMeta[]; statusOf: (id: string) => CourseStatus; isBlocked: (id: string) => boolean; blockedTag: (id: string) => ReactNode; enrollments: Record<string, Enrollment>; progressOf: (id: string) => Progress; draftOf: (id: string) => Draft | null;
   profile: LearnerProfile; go: (h: string) => void; onCertificate: (courseId: string, number: string) => void;
 }) {
   const [certs, setCerts] = useState<Record<string, Certificate | null>>({});
@@ -735,7 +748,7 @@ function EspaceView({ unread, api, metas, statusOf, isBlocked, enrollments, prog
             <Illustration id={c.id} bleed="-mx-5 -mt-5 mb-4" ratio="aspect-[16/5]" />
             <span className="text-[11px] font-extrabold tracking-wider uppercase text-brand-blue dark:text-sky-300">{c.domain}</span>
             <h3 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">{c.title}</h3>
-            {isBlocked(c.id) ? <p className="mt-1 flex"><BlockedTag /></p> : statusOf(c.id) !== 'open' && <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 px-2.5 py-1 text-xs font-bold"><PauseCircle className="w-3.5 h-3.5" />Momentanément fermée : votre progression est conservée</p>}
+            {isBlocked(c.id) ? <div className="mt-2">{blockedTag(c.id)}</div> : statusOf(c.id) !== 'open' && <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 px-2.5 py-1 text-xs font-bold"><PauseCircle className="w-3.5 h-3.5" />Momentanément fermée : votre progression est conservée</p>}
             {enrollments[c.id]?.enrolledAt && <p className="text-xs text-slate-500">Inscrit le {fmtDate(enrollments[c.id].enrolledAt)}</p>}
             <div className="mt-3 flex items-center gap-3">
               <div className="flex-1 h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"><i className="block h-full bg-amber-400" style={{ width: `${pct}%` }} /></div>
@@ -762,11 +775,11 @@ function EspaceView({ unread, api, metas, statusOf, isBlocked, enrollments, prog
               <h3 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">{c.certTitle}</h3>
               <dl className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><dt className="text-slate-500">N° du certificat</dt><dd className="font-extrabold text-slate-900 dark:text-white">{p.certificate || 'À obtenir'}</dd></div>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><dt className="text-slate-500">Résultat moyen</dt><dd className="font-extrabold text-slate-900 dark:text-white">{cert ? `${cert.average} %` : p.certificate ? '…' : '—'}</dd></div>
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><dt className="text-slate-500">Résultat moyen</dt><dd className="font-extrabold text-slate-900 dark:text-white">{cert ? noteText(cert.average) : p.certificate ? '…' : '—'}</dd></div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><dt className="text-slate-500">Délivré le</dt><dd className="font-extrabold text-slate-900 dark:text-white">{cert ? fmtDate(cert.issuedAt) : p.certificate ? '…' : '—'}</dd></div>
               </dl>
+              {isBlocked(c.id) && <div className="mt-4">{blockedTag(c.id)}</div>}
               <div className="mt-4 flex flex-wrap gap-3">
-                {isBlocked(c.id) && <BlockedTag />}
                 {(p.certificate || !isBlocked(c.id)) && <button onClick={() => download(c.id)} disabled={busy === c.id} className={primary}>
                   {busy === c.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}{p.certificate ? 'Télécharger mon certificat (PDF)' : 'Obtenir mon certificat'}
                 </button>}
@@ -1067,7 +1080,7 @@ function VerifyView({ api, initial, onBack }: { api: ElearningApi; initial: stri
             Délivré à <strong>{`${state.cert.lastName} ${state.cert.firstName}`.toLocaleUpperCase('fr-FR')}</strong> pour la formation
             « <strong>{state.cert.courseTitle}</strong> », le {date(state.cert.issuedAt)}.
           </p>
-          {typeof state.cert.average === 'number' && (
+          {Number.isFinite(state.cert.average) && (
             <p className="mt-2 text-slate-800 dark:text-slate-200">Résultat obtenu : <strong>{Math.round(state.cert.average)} %</strong></p>
           )}
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Formation suivie du {date(state.cert.startedAt)} au {date(state.cert.finishedAt)}</p>

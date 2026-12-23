@@ -223,8 +223,8 @@ export function createMockApi(): ElearningApi {
       save(s);
       return readAt;
     },
-    watchEnrollment(courseId, cb) {
-      const read = () => { const me = current(), e = me && load().enrollments?.[me.uid]?.[courseId]; if (e) cb(e); };
+    watchEnrollments(cb) {
+      const read = () => { const me = current(); if (me) cb(load().enrollments?.[me.uid] || {}); };
       const timer = setInterval(read, 1000);
       return () => clearInterval(timer);
     },

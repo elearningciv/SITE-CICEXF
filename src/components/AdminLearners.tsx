@@ -12,7 +12,7 @@ const AdminExercices = lazy(() => import('./AdminExercices'));
 const PracticeFollowUp = lazy(() => import('./AdminPractice').then((m) => ({ default: m.PracticeFollowUp })));
 import { setCourseStatus, useCourseStatuses, type LearnerAccess } from '../lib/elearningCourses';
 import AdminAcces from './AdminAcces';
-import type { Certificate } from '../lib/elearningApi';
+import { noteText, type Certificate } from '../lib/elearningApi';
 
 /** Admin tab "E-learning": learners and their progress, exercises to hand in, opening of the certifications, archive of all certificates */
 
@@ -395,7 +395,7 @@ function CertificateArchive({ certificates, onReload }: { certificates: IssuedCe
   const exportCsv = () => {
     const head = ['Numéro', 'Nom', 'Prénom', 'E-mail', 'Certification', 'Résultat (%)', 'Formation du', 'au', 'Délivré le', 'Type'];
     const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [head, ...filtered.map((c) => [c.number, c.lastName, c.firstName, c.email || '', c.courseTitle, c.average, fmt(c.startedAt), fmt(c.finishedAt), fmt(c.issuedAt), c.simulation ? 'Spécimen' : 'Officiel'])]
+    const lines = [head, ...filtered.map((c) => [c.number, c.lastName, c.firstName, c.email || '', c.courseTitle, Number.isFinite(c.average) ? c.average : '', fmt(c.startedAt), fmt(c.finishedAt), fmt(c.issuedAt), c.simulation ? 'Spécimen' : 'Officiel'])]
       .map((r) => r.map(cell).join(';'));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `registre-certificats-elearning-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -453,7 +453,7 @@ function CertificateArchive({ certificates, onReload }: { certificates: IssuedCe
                   <td className="p-3 font-mono font-bold whitespace-nowrap">{c.number}{c.simulation && <span className="ml-2 rounded bg-violet-100 text-violet-800 px-1.5 py-0.5 text-[10px] font-sans font-extrabold uppercase">spécimen</span>}</td>
                   <td className="p-3"><span className="font-bold">{`${c.lastName} ${c.firstName}`.toLocaleUpperCase('fr-FR')}</span>{c.email && <div className="text-xs text-slate-500 break-all">{c.email}</div>}</td>
                   <td className="p-3 text-xs max-w-[260px]">{c.courseTitle}</td>
-                  <td className="p-3 font-bold">{c.average} %</td>
+                  <td className="p-3 font-bold">{noteText(c.average)}</td>
                   <td className="p-3 whitespace-nowrap">{fmt(c.issuedAt)}</td>
                   <td className="p-3">
                     <div className="flex justify-end gap-1.5">

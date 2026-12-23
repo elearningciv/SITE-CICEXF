@@ -70,6 +70,8 @@ export interface Enrollment {
   messagesReadAt?: string;
 }
 export interface LearnerMessage { id: string; text: string; at: string }
+/** « 85 % », or a dash for the old specimens of control accounts, issued without an average */
+export const noteText = (average?: number | null) => (Number.isFinite(average) ? `${average} %` : '—');
 /** Messages received since the inbox was last opened */
 export const unreadMessages = (e: Enrollment) => (e.messages || []).filter((m) => !e.messagesReadAt || m.at > e.messagesReadAt);
 /** A chapter or exam in progress, saved so that the learner can resume it later (on any device) */
@@ -98,8 +100,9 @@ export interface ElearningApi {
   issueCertificate(courseId: string): Promise<Certificate>;
   getEnrollments(): Promise<Record<string, Enrollment>>;
   enroll(courseId: string): Promise<Enrollment>;
-  /** Follows the registration while the course is open: a blocked learner leaves the course at once */
-  watchEnrollment(courseId: string, cb: (e: Enrollment) => void): () => void;
+  /** Follows the registrations while the learner is signed in: a blocked learner leaves the course at once, and a new
+   *  message shows without reloading the page. getEnrollments then uses what is followed (no second database read). */
+  watchEnrollments(cb: (e: Record<string, Enrollment>) => void): () => void;
   /** The learner opened the inbox: messages of these certifications are read. Returns the date kept by the server. */
   markMessagesRead(courseIds: string[]): Promise<string>;
   getDraft(courseId: string): Promise<Draft | null>;
@@ -273,6 +276,10 @@ async function createFirebaseApi(): Promise<ElearningApi> {
     });
   };
 
+  // Registrations followed for the signed-in learner (see watchEnrollments)
+  interface Followed { uid: string; ready: Promise<void>; value?: Record<string, Enrollment> }
+  let followed: Followed | null = null;
+
   // During a sign-up, the new session is announced only once the profile is saved
   let pendingSignup: Promise<unknown> | null = null;
 
@@ -329,15 +336,29 @@ async function createFirebaseApi(): Promise<ElearningApi> {
     async getEnrollments() {
       const u = learnerAuth.currentUser;
       if (!u) return {};
+      if (followed?.uid === u.uid) {
+        const live = followed;
+        await live.ready;
+        if (live.value) return live.value;
+      }
       const snap = await getDocs(collection(learnerDb, 'learners', u.uid, 'enrollments'));
       return Object.fromEntries(snap.docs.map((d) => [d.id, enrollmentOf(d.id, d.data())]));
     },
-    watchEnrollment(courseId, cb) {
+    watchEnrollments(cb) {
       const u = learnerAuth.currentUser;
       if (!u) return () => {};
-      return onSnapshot(doc(learnerDb, 'learners', u.uid, 'enrollments', courseId),
-        (snap) => { if (snap.exists()) cb(enrollmentOf(courseId, snap.data({ serverTimestamps: 'estimate' }))); },
-        (e) => console.warn('Inscription non suivie :', e?.code));
+      let done = () => {};
+      const live: Followed = { uid: u.uid, ready: new Promise<void>((r) => { done = r; }) };
+      followed = live;
+      const stop = onSnapshot(collection(learnerDb, 'learners', u.uid, 'enrollments'), (snap) => {
+        // Only what the server confirmed: neither a registration being saved nor an empty copy while offline
+        if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) {
+          live.value = Object.fromEntries(snap.docs.map((d) => [d.id, enrollmentOf(d.id, d.data())]));
+          cb(live.value);
+        }
+        done();
+      }, (e) => { console.warn('Inscriptions non suivies :', e?.code); live.value = undefined; done(); });
+      return () => { stop(); if (followed === live) followed = null; done(); };
     },
     markMessagesRead: (courseIds) => call<{ readAt: string }>({ action: 'messagesRead', courseIds }).then((r) => r.readAt),
     async enroll(courseId) {
