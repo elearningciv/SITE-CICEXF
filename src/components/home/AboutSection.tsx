@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Target, Eye, Gem, CheckCircle2, Facebook } from 'lucide-react';
-import { FACEBOOK_URL } from '../../lib/reseaux';
+import { ArrowRight, Target, Eye, Gem, CheckCircle2, Facebook, Linkedin } from 'lucide-react';
+import { FACEBOOK_URL, LINKEDIN_URL } from '../../lib/reseaux';
 import { CABINET_INFO } from '../../data';
 
 /** True once the element has scrolled into view (never resets). */
@@ -172,15 +172,26 @@ export default function AboutSection({ goTo }: { goTo: (tab: string) => void }) 
               Découvrir le cabinet
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </button>
-            <a
-              href={FACEBOOK_URL}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="CICEXF sur Facebook"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#002447] shadow ring-1 ring-slate-200 transition-colors hover:bg-[#002447] hover:text-white dark:bg-slate-800 dark:text-white dark:ring-slate-700"
-            >
-              <Facebook className="w-4 h-4" />
-            </a>
+            <div className="flex gap-2">
+              <a
+                href={FACEBOOK_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="CICEXF sur Facebook"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#002447] shadow ring-1 ring-slate-200 transition-colors hover:bg-[#002447] hover:text-white dark:bg-slate-800 dark:text-white dark:ring-slate-700"
+              >
+                <Facebook className="w-4 h-4" />
+              </a>
+              <a
+                href={LINKEDIN_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="CICEXF sur LinkedIn"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#002447] shadow ring-1 ring-slate-200 transition-colors hover:bg-[#002447] hover:text-white dark:bg-slate-800 dark:text-white dark:ring-slate-700"
+              >
+                <Linkedin className="w-4 h-4" />
+              </a>
+            </div>
           </div>
         </div>
 

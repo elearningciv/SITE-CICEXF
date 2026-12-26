@@ -24,8 +24,9 @@ import { AXIS_OFFERS } from '../src/data/axisOffers';
 const withoutImages = (sheets: Record<string, DomainSheet>) =>
   Object.fromEntries(Object.entries(sheets).map(([key, { imageUrl, ...sheet }]) => [key, sheet]));
 
-// Images, icônes et liens d'avatars n'apportent rien à l'assistante : on les retire
-const DROP_KEYS = new Set(['featuredImage', 'imageUrl', 'iconName', 'avatarUrl', 'logoUrl', 'icon', 'iconUrl', 'image']);
+// Images, icônes et liens d'avatars n'apportent rien à l'assistante : on les retire. « linkedinUrl » (équipe) aussi :
+// ce sont des adresses d'exemple, qu'ADI ne doit pas donner à un visiteur
+const DROP_KEYS = new Set(['linkedinUrl', 'featuredImage', 'imageUrl', 'iconName', 'avatarUrl', 'logoUrl', 'icon', 'iconUrl', 'image']);
 const strip = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(strip);
   if (value && typeof value === 'object') {

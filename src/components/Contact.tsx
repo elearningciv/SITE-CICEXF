@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Phone, MapPin, Facebook, Send, MessageSquare, ShieldCheck, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
-import { FACEBOOK_URL } from '../lib/reseaux';
+import { Mail, Phone, MapPin, Facebook, Linkedin, Send, MessageSquare, ShieldCheck, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
+import { FACEBOOK_URL, LINKEDIN_URL } from '../lib/reseaux';
 import { trackSubscription } from '../lib/tracker';
 import { saveProspect } from '../lib/prospects';
 import { CABINET_INFO } from '../data';
@@ -210,6 +210,15 @@ export default function Contact({ preselectedDomain, setPreselectedDomain }: Con
                   title="CICEXF sur Facebook"
                 >
                   <Facebook className="w-5 h-5" />
+                </a>
+                <a
+                  href={LINKEDIN_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-850 hover:bg-brand-blue flex items-center justify-center text-slate-500 hover:text-white transition-colors"
+                  title="CICEXF sur LinkedIn"
+                >
+                  <Linkedin className="w-5 h-5" />
                 </a>
               </div>
             </div>

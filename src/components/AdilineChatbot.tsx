@@ -24,6 +24,7 @@ const CATALOGUE_ONLY_RE = /(lien|envoi|envoy|t[ée]l[ée]charg|donne|avoir|obten
 import { ADILINE_API_URL } from '../lib/adilineApi';
 import { getVisitorId } from '../lib/tracker';
 import { FORMATION_OFFERS, formatOfferPrice } from '../data/formationOffers';
+import { FACEBOOK_URL, LINKEDIN_URL } from '../lib/reseaux';
 
 export interface RichCard {
   type: 'formation' | 'session' | 'expert' | 'devis';
@@ -985,11 +986,18 @@ Comment puis-je vous accompagner dans votre projet aujourd'hui ?`;
 Facilités de paiement : échelonnement en 2 ou 3 versements sans frais additionnels pour les particuliers.
 Remises de groupe : -10% dès 3 inscrits, -15% dès 5 inscrits.`;
     }
+    if (/facebook|linked ?in|r[ée]seaux? socia/.test(l)) {
+      return `Pages officielles du CICEXF :
+• Facebook : ${FACEBOOK_URL}
+• LinkedIn : ${LINKEDIN_URL}`;
+    }
     if (l.includes('contact') || l.includes('whatsapp') || l.includes('adresse') || l.includes('telephone') || l.includes('téléphone')) {
       return `Coordonnées officielles du Cabinet CICEXF :
 • Ligne directe WhatsApp : **+225 07 01 97 00 65** (Admissions & Direction)
 • Secrétariat technique : +225 05 74 22 22 46
 • E-mails officiels : elearningciv@gmail.com | cabinetcicexf@gmail.com
+• Facebook : ${FACEBOOK_URL}
+• LinkedIn : ${LINKEDIN_URL}
 • Siège : Abidjan Cocody Angré 8e Tranche, Carrefour Duncan, Immeuble Prestige
 • Horaires : du Lundi au Vendredi de 08h à 18h en continu, Samedi de 09h à 13h.`;
     }

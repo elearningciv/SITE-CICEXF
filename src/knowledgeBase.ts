@@ -1,4 +1,5 @@
 import { DomainIntervention, Formation, Project, BlogPost, TeamMember, Testimonial, Partner } from './types';
+import { FACEBOOK_URL, LINKEDIN_URL } from './lib/reseaux';
 
 // ============================================================================
 // INFORMATIONS INSTITUTIONNELLES OFFICIELLES DU CABINET (SOURCE UNIQUE)
@@ -46,6 +47,11 @@ export const CABINET_INFO = {
   emails: {
     admissions: "elearningciv@gmail.com",
     direction: "cabinetcicexf@gmail.com"
+  },
+  // Pages officielles du cabinet (ADI les donne aux visiteurs qui les demandent)
+  reseauxSociaux: {
+    facebook: { page: "Cabinet Cicexf", lien: FACEBOOK_URL },
+    linkedin: { page: "CICEXF", lien: LINKEDIN_URL }
   },
   horairesOuverture: {
     semaine: "Lundi au Vendredi : 08h00 à 18h00 en continu",
@@ -703,6 +709,7 @@ export function generateAdilineKnowledgeText(): string {
 - **Téléphone WhatsApp Direct / Admissions :** ${c.telephones.whatsappAdmissions} (Lien : https://wa.me/${c.telephones.whatsappClean})
 - **Téléphone Secrétariat Technique :** ${c.telephones.secretariatTechnique}
 - **E-mails officiels :** ${c.emails.admissions} | ${c.emails.direction}
+- **Réseaux sociaux :** Facebook ${c.reseauxSociaux.facebook.lien} | LinkedIn ${c.reseauxSociaux.linkedin.lien}
 - **Horaires d'ouverture :** ${c.horairesOuverture.semaine} ; ${c.horairesOuverture.samedi}
 - **Chiffres clés :** ${c.chiffresCles.professionnelsFormes}, ${c.chiffresCles.missionsRealisees}, ${c.chiffresCles.partenairesInstitutionnels}, ${c.chiffresCles.tauxSatisfaction} de satisfaction.
 
