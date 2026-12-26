@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Target, Eye, Gem, CheckCircle2, Facebook } from 'lucide-react';
+import { FACEBOOK_URL } from '../../lib/reseaux';
 import { CABINET_INFO } from '../../data';
 
 /** True once the element has scrolled into view (never resets). */
@@ -172,7 +173,7 @@ export default function AboutSection({ goTo }: { goTo: (tab: string) => void }) 
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </button>
             <a
-              href="https://www.facebook.com/CabinetCICEXF"
+              href={FACEBOOK_URL}
               target="_blank"
               rel="noreferrer"
               aria-label="CICEXF sur Facebook"

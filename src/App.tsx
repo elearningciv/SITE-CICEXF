@@ -750,8 +750,8 @@ export default function App() {
         </button>
       )}
 
-      {/* Floating Channels & Chatbot Widgets */}
-      <div id="floating-actions-group" className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-3 font-sans">
+      {/* Floating Channels & Chatbot Widgets: only the buttons catch the clicks, not the empty space around them (footer links) */}
+      <div id="floating-actions-group" className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-3 font-sans pointer-events-none *:pointer-events-auto">
         
         {/* Core WhatsApp Button linking directly */}
         <a

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Mail, Phone, MapPin, Facebook, ArrowUp, Send, CheckCircle, Key } from 'lucide-react';
+import { Mail, Phone, MapPin, Facebook, Linkedin, ArrowUp, Send, CheckCircle, Key } from 'lucide-react';
+import { FACEBOOK_URL, LINKEDIN_URL } from '../lib/reseaux';
 import { trackSubscription } from '../lib/tracker';
 import { TAB_PATHS } from '../seo';
 import { lienInterne } from '../lib/pageSeo';
@@ -182,16 +183,27 @@ export default function Footer({
               </form>
             )}
 
-            {/* Social handles */}
-            <div className="pt-1 flex space-x-2.5">
+            {/* Social handles: centred on a phone, away from the floating buttons of both sides */}
+            <div className="pt-1 flex justify-center gap-3 sm:justify-start sm:gap-2.5">
               <a
-                href="https://www.facebook.com/CabinetCICEXF"
+                href={FACEBOOK_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="w-7 h-7 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white hover:text-[#8A2E1C] flex items-center justify-center shadow-xs transition-all duration-200"
+                className="w-10 h-10 sm:w-7 sm:h-7 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white hover:text-[#8A2E1C] flex items-center justify-center shadow-xs transition-all duration-200"
                 title="Suivez CICEXF sur Facebook"
+                aria-label="Suivez CICEXF sur Facebook"
               >
-                <Facebook className="w-3.5 h-3.5" />
+                <Facebook className="w-5 h-5 sm:w-3.5 sm:h-3.5" />
+              </a>
+              <a
+                href={LINKEDIN_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="w-10 h-10 sm:w-7 sm:h-7 rounded-full bg-white/15 border border-white/25 text-white hover:bg-white hover:text-[#8A2E1C] flex items-center justify-center shadow-xs transition-all duration-200"
+                title="Suivez CICEXF sur LinkedIn"
+                aria-label="Suivez CICEXF sur LinkedIn"
+              >
+                <Linkedin className="w-5 h-5 sm:w-3.5 sm:h-3.5" />
               </a>
             </div>
           </div>

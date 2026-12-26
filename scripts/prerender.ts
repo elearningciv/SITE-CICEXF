@@ -19,6 +19,7 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { SEO_PAGES, SITE_URL, TAB_PATHS } from '../src/seo';
+import { FACEBOOK_URL, LINKEDIN_URL } from '../src/lib/reseaux';
 import { BLOG_POSTS, CABINET_INFO, DOMAINS_INTERVENTION, FORMATIONS, PROJECTS } from '../src/knowledgeBase';
 import { enrichDomains } from '../src/data/domainContent';
 import { ABOUT_SHEETS } from '../src/data/aboutSheets';
@@ -237,7 +238,7 @@ function cadre(corps: string, fil: [string, string][]): string {
 <p>${esc(ADRESSE)}</p>
 <p>Admissions et WhatsApp : <a href="${telHref(TEL_ADMISSIONS)}">${esc(TEL_ADMISSIONS)}</a> · Secrétariat : <a href="${telHref(TEL_SECRETARIAT)}">${esc(TEL_SECRETARIAT)}</a> · <a href="mailto:${esc(EMAIL)}">${esc(EMAIL)}</a></p>
 <p>${HORAIRES.map(esc).join(' · ')}</p>
-<p>${lien(TAB_PATHS.partners, 'Partenaires')} · ${lien(TAB_PATHS.confidentialite, 'Politique de confidentialité')} · <a href="https://www.facebook.com/CabinetCICEXF" rel="noopener">Facebook</a></p>
+<p>${lien(TAB_PATHS.partners, 'Partenaires')} · ${lien(TAB_PATHS.confidentialite, 'Politique de confidentialité')} · <a href="${FACEBOOK_URL}" rel="noopener">Facebook</a> · <a href="${LINKEDIN_URL}" rel="noopener">LinkedIn</a></p>
 </footer></div>`;
 }
 
