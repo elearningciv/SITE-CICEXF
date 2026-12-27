@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, FileArchive, FolderUp, Loader2, RefreshCw, Send, WifiOff, X
+  AlertCircle, ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, Download, FileArchive, FileText, FolderUp, Loader2, Paperclip, RefreshCw, Send, WifiOff, X
 } from 'lucide-react';
 import {
-  TAILLE_MAX_MO, chargerExercice, chargerExercices, controlerZip, dateLisible, deposerExercice, tailleLisible,
+  TAILLE_MAX_MO, chargerExercice, chargerExercices, controlerZip, dateLisible, deposerExercice, lienDocuments, tailleLisible,
   type ExercicePublic, type InfosParticipant, type Recu
 } from '../../lib/exercices';
 
@@ -56,7 +56,12 @@ function Liste({ go }: { go: (h: string) => void }) {
                 {x.formation && <p className="text-xs font-bold text-brand-emerald dark:text-orange-300">{x.formation}</p>}
                 <h2 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">{x.titre}</h2>
                 {x.dateLimite && <Limite x={x} />}
-                <button onClick={() => go(`depot/${x.id}`)} className={`${primary} mt-4 self-start`}>Déposer mon exercice <ArrowRight className="h-4 w-4" /></button>
+                {!!x.documents?.length && (
+                  <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-400">
+                    <Paperclip className="h-4 w-4 shrink-0" /> {x.documents.length > 1 ? `${x.documents.length} fichiers à télécharger` : '1 fichier à télécharger'}
+                  </p>
+                )}
+                <button onClick={() => go(`depot/${x.id}`)} className={`${primary} mt-4 self-start`}>{x.documents?.length ? "Ouvrir l'exercice" : 'Déposer mon exercice'} <ArrowRight className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
@@ -72,6 +77,36 @@ const Limite = ({ x }: { x: ExercicePublic }) => (
     <span>{x.depasse ? 'Date limite passée : ' : 'À rendre avant le '}{dateLisible(x.dateLimite)} (heure d'Abidjan)</span>
   </p>
 );
+
+/** Fichiers donnés par le formateur pour faire l'exercice : tous en un clic (ZIP), ou un par un */
+function Fichiers({ x, nouvelOnglet }: { x: ExercicePublic; nouvelOnglet: boolean }) {
+  const documents = x.documents || [];
+  if (!documents.length) return null;
+  const plusieurs = documents.length > 1;
+  // Pendant un envoi, le téléchargement s'ouvre à part : l'envoi n'est pas interrompu
+  const cible = nouvelOnglet ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+  return (
+    <div className="mt-4 rounded-2xl bg-sky-50 p-4 ring-1 ring-sky-200 dark:bg-sky-950/30 dark:ring-sky-900">
+      <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">{plusieurs ? "Fichiers pour faire l'exercice" : "Fichier pour faire l'exercice"}</h2>
+      <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{plusieurs ? 'Téléchargez ces fichiers avant de commencer votre travail.' : 'Téléchargez ce fichier avant de commencer votre travail.'}</p>
+      <ul className="mt-3 divide-y divide-sky-200/70 dark:divide-sky-900/70">
+        {documents.map(d => (
+          <li key={d.id} className="flex items-center gap-2.5 py-1.5 text-sm">
+            {/\.(zip|rar|7z)$/i.test(d.nom) ? <FileArchive className="h-5 w-5 shrink-0 text-brand-blue dark:text-sky-300" /> : <FileText className="h-5 w-5 shrink-0 text-brand-blue dark:text-sky-300" />}
+            <span className="min-w-0 flex-1 break-words font-semibold text-slate-900 dark:text-white">{d.nom} <span className="whitespace-nowrap font-normal text-slate-600 dark:text-slate-400">({tailleLisible(d.taille)})</span></span>
+            {plusieurs && (
+              <a href={lienDocuments(x.id, d.id)} {...cible} aria-label={`Télécharger ${d.nom}`} title="Télécharger ce fichier"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-brand-blue hover:bg-white dark:text-sky-300 dark:hover:bg-slate-800"><Download className="h-5 w-5" /></a>
+            )}
+          </li>
+        ))}
+      </ul>
+      <a href={lienDocuments(x.id)} {...cible} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-blue px-5 py-3 text-sm font-extrabold text-white transition-colors hover:bg-brand-blue-dark sm:w-auto">
+        <Download className="h-4 w-4 shrink-0" /> {plusieurs ? `Tout télécharger en ZIP (${tailleLisible(x.tailleDocuments || 0)})` : `Télécharger le fichier (${tailleLisible(documents[0].taille)})`}
+      </a>
+    </div>
+  );
+}
 
 const Panne = ({ onReessayer }: { onReessayer: () => void }) => (
   <div className={`${panel} p-7 text-center`} role="alert">
@@ -202,6 +237,7 @@ function Formulaire({ id, go, profil }: { id: string; go: (h: string) => void; p
             <p className="mt-1 whitespace-pre-line break-words text-[15px] leading-relaxed text-slate-700 dark:text-slate-300">{x.consignes}</p>
           </div>
         )}
+        <Fichiers x={x} nouvelOnglet={enCours} />
 
         {recu ? (
           <div className="mt-6 rounded-2xl bg-emerald-50 p-5 ring-1 ring-emerald-200 dark:bg-emerald-950/30 dark:ring-emerald-900" role="status">

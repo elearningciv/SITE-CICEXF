@@ -7,6 +7,10 @@
 //   que pour ce fichier (envoi repris après une coupure) ; 2. le navigateur envoie le ZIP directement dans
 //   Storage (exercices/attente/…) ; 3. « terminer » vérifie que c'est un vrai ZIP, lisible et sans mot de
 //   passe, le range (exercices/depots/…) et enregistre le dépôt.
+// - Fichiers donnés aux participants pour faire l'exercice : l'administration les envoie de la même façon
+//   (exercices/attente/sujets/…), puis « enregistrer » les range (exercices/sujets/<exercice>/…). À partir de
+//   deux fichiers, un ZIP qui les contient tous est préparé une fois pour toutes. Les participants les
+//   téléchargent par ?sujet=<exercice>[&document=<id>], qui renvoie vers Storage (reprise après une coupure).
 // - Téléchargement par l'administration : un dépôt, ou tous ceux d'un exercice en un seul ZIP avec la liste
 //   des participants, par un ticket valable 5 minutes et une seule fois.
 const { onRequest } = require('firebase-functions/v2/https');
@@ -16,6 +20,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const { getAuth } = require('firebase-admin/auth');
 const crypto = require('crypto');
+const { pipeline } = require('stream/promises');
 
 const DATABASE_ID = 'ai-studio-cicexfcabinetint-be0c0f21-7527-4112-ae7f-82c61d321a9c';
 const BUCKET = 'project-a93f5a0f-743d-4552-852.firebasestorage.app';
@@ -30,6 +35,8 @@ const TAILLE_MAX = 100 * Mo;
 const MAX_DEPOTS = 2000;
 const EX_ID_RE = /^[a-z0-9-]{3,80}$/;
 const DEPOT_ID_RE = /^[a-z0-9]{24}$/;
+/** Fichiers donnés aux participants : nombre par exercice (100 Mo au plus en tout) */
+const MAX_DOCUMENTS = 20;
 /** Contrôle du parcours en ligne : le fichier est vérifié puis aussitôt effacé, rien n'est enregistré */
 const ESSAI = 'essai';
 
@@ -46,6 +53,8 @@ const texteLong = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n')
 
 const attente = (exId, depotId) => `exercices/attente/${exId}/${depotId}.zip`;
 const range = (exId, depotId) => `exercices/depots/${exId}/${depotId}.zip`;
+const sujetAttente = (docId) => `exercices/attente/sujets/${docId}`;
+const sujet = (exId, docId) => `exercices/sujets/${exId}/${docId}`;
 
 // ---------------------------------------------------------------------------------------------
 // Limites par adresse IP (une salle de formation entière peut partager la même)
@@ -66,9 +75,12 @@ function tropDEnvois(ip, taille) {
 const depasse = (x) => !!x.dateLimite && Date.parse(x.dateLimite) < Date.now();
 const estOuvert = (x) => x.ouvert !== false && !depasse(x);
 
+const poids = (documents) => documents.reduce((n, d) => n + d.taille, 0);
 const infoPublique = (x) => ({
   id: x.id, titre: x.titre, formation: x.formation || '', consignes: x.consignes || '', dateLimite: x.dateLimite || '',
-  ouvert: estOuvert(x), depasse: depasse(x)
+  ouvert: estOuvert(x), depasse: depasse(x),
+  documents: (x.documents || []).map(({ id, nom, taille }) => ({ id, nom, taille })),
+  tailleDocuments: x.archive ? x.archive.taille : poids(x.documents || [])
 });
 
 async function lireExercice(id) {
@@ -111,6 +123,18 @@ function lireInfos(v) {
 
 const lireFichier = (f) => ({ nom: ligne(f && f.nom, 200), taille: Number(f && f.taille) || 0 });
 
+/** Adresse d'envoi qui ne sert que pour un fichier de cette taille ; l'envoi reprend après une coupure */
+async function adresseEnvoi(req, chemin, taille, contentType) {
+  const origin = req.get('origin');
+  const [envoi] = await bucket().file(chemin).createResumableUpload({
+    origin: origin && ALLOWED_ORIGINS.includes(origin) ? origin : undefined,
+    metadata: { contentType, contentLength: taille },
+    preconditionOpts: { ifGenerationMatch: 0 }
+  });
+  nettoyerAttente();
+  return envoi;
+}
+
 async function commencer(corps, req, res, ip) {
   const essai = corps.exercice === ESSAI;
   const infos = lireInfos(corps.infos);
@@ -128,14 +152,7 @@ async function commencer(corps, req, res, ip) {
     if ((trouve.x.nbDepots || 0) >= MAX_DEPOTS) return res.status(403).json({ error: 'Cet exercice ne reçoit plus de dépôts. Contactez le CICEXF.' });
   }
   const depot = auHasard(24);
-  const origin = req.get('origin');
-  const [envoi] = await bucket().file(attente(corps.exercice, depot)).createResumableUpload({
-    origin: origin && ALLOWED_ORIGINS.includes(origin) ? origin : undefined,
-    metadata: { contentType: 'application/zip', contentLength: fichier.taille },
-    preconditionOpts: { ifGenerationMatch: 0 }
-  });
-  nettoyerAttente();
-  return res.json({ depot, envoi });
+  return res.json({ depot, envoi: await adresseEnvoi(req, attente(corps.exercice, depot), fichier.taille, 'application/zip') });
 }
 
 /** Envois jamais terminés, effacés après 2 jours (au plus un passage par heure) */
@@ -254,6 +271,116 @@ async function terminer(corps, res) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Fichiers donnés aux participants pour faire l'exercice
+
+const TYPES = {
+  zip: 'application/zip', pdf: 'application/pdf', doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  csv: 'text/csv', txt: 'text/plain', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', mp4: 'video/mp4'
+};
+const DEJA_COMPRESSE = /\.(zip|rar|7z|gz|docx|xlsx|xlsm|pptx|odt|ods|odp|pdf|jpe?g|png|gif|webp|heic|mp[34]|m4a|mov|avi|webm)$/i;
+const extension = (nom) => (/\.[A-Za-z0-9]{1,8}$/.exec(nom) || [''])[0];
+
+function nomDocument(s) {
+  const propre = nomFichier(String(s || '').normalize('NFC'), 400);
+  const ext = extension(propre);
+  return `${propre.slice(0, propre.length - ext.length).slice(0, 110).trim() || 'fichier'}${ext}`;
+}
+/** « rapport.docx » déjà pris : « rapport (2).docx » */
+function nomLibre(nom, documents) {
+  const pris = new Set(documents.map((d) => d.nom.toLowerCase()));
+  const ext = extension(nom);
+  let libre = nom;
+  for (let n = 2; pris.has(libre.toLowerCase()); n += 1) libre = `${nom.slice(0, nom.length - ext.length)} (${n})${ext}`;
+  return libre;
+}
+
+/** Nom et type donnés au navigateur au téléchargement, et jeton du lien Storage (le fichier effacé, le lien ne marche plus) */
+const telechargeable = (nom, jeton) => ({
+  contentType: TYPES[extension(nom).slice(1).toLowerCase()] || 'application/octet-stream',
+  contentDisposition: `attachment; filename="${ascii(nom.slice(0, nom.length - extension(nom).length))}${extension(nom)}"; filename*=UTF-8''${encodeURIComponent(nom).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+  metadata: { firebaseStorageDownloadTokens: jeton }
+});
+const nomArchive = (titre) => `${nomFichier(titre, 110)}.zip`;
+const effacerChemins = (chemins) => Promise.all(chemins.map((c) => bucket().file(c).delete({ ignoreNotFound: true }).catch((err) => logger.warn('Exercices : fichier non effacé', { error: err.message }))));
+
+/** Un seul ZIP avec tous les fichiers de l'exercice, gardé dans Storage */
+async function creerArchive(exId, titre, documents) {
+  const { ZipArchive } = require('archiver');
+  const id = auHasard(24);
+  const jeton = crypto.randomUUID();
+  const archive = new ZipArchive({ zlib: { level: 6 } });
+  const ecrit = pipeline(archive, bucket().file(sujet(exId, id)).createWriteStream({ resumable: false, metadata: telechargeable(nomArchive(titre), jeton) }));
+  ecrit.catch(() => {});
+  for (const d of documents) {
+    const fait = new Promise((ok) => archive.once('entry', ok));
+    const flux = bucket().file(sujet(exId, d.id)).createReadStream();
+    flux.on('error', (err) => archive.destroy(err));
+    archive.append(flux, { name: d.nom, store: DEJA_COMPRESSE.test(d.nom) });
+    await Promise.race([fait, ecrit]);
+  }
+  await Promise.race([archive.finalize(), ecrit]);
+  await ecrit;
+  return { id, jeton, taille: archive.pointer() };
+}
+
+/**
+ * Fichiers à ajouter ({ id, nom } déjà envoyés) et à retirer (identifiants) : les range et prépare le ZIP, sans
+ * toucher à ce que les participants voient. null : rien ne change ; { erreur } : demande refusée.
+ */
+async function preparerDocuments(exId, titre, actuel, x) {
+  const avant = actuel.documents || [];
+  const retirer = new Set((Array.isArray(x.retirer) ? x.retirer : []).map(String));
+  const documents = avant.filter((d) => !retirer.has(d.id));
+  // Réponse perdue puis nouvel essai : un fichier déjà rangé n'est pas ajouté deux fois
+  const arrivees = (Array.isArray(x.ajouter) ? x.ajouter : []).filter((d) => d && DEPOT_ID_RE.test(String(d.id)) && !avant.some((y) => y.id === d.id));
+  if (!arrivees.length && documents.length === avant.length) return null;
+  if (documents.length + arrivees.length > MAX_DOCUMENTS) return { erreur: `${MAX_DOCUMENTS} fichiers au maximum. Mettez-les dans un ZIP, puis ajoutez ce ZIP.` };
+  const nouveaux = [];
+  for (const { id, nom } of arrivees) {
+    const file = bucket().file(sujetAttente(id));
+    if (!(await file.exists())[0]) return { erreur: `Le fichier « ${nomDocument(nom)} » n'est pas arrivé en entier. Retirez-le, puis ajoutez-le de nouveau.` };
+    const [meta] = await file.getMetadata();
+    const d = { id, nom: nomLibre(nomDocument(nom), documents), taille: Number(meta.size) || 0, jeton: crypto.randomUUID() };
+    nouveaux.push(d);
+    documents.push(d);
+  }
+  if (poids(documents) > TAILLE_MAX) return { erreur: `Vos fichiers dépassent ${TAILLE_MAX / Mo} Mo en tout. Retirez-en ou réduisez-les.` };
+
+  const crees = nouveaux.map((d) => sujet(exId, d.id));
+  try {
+    await Promise.all(nouveaux.map((d) => bucket().file(sujetAttente(d.id)).copy(bucket().file(sujet(exId, d.id)), telechargeable(d.nom, d.jeton))));
+    const archive = documents.length > 1 ? await creerArchive(exId, titre, documents) : null;
+    if (archive) crees.push(sujet(exId, archive.id));
+    return {
+      documents, archive, crees,
+      // À effacer une fois l'exercice enregistré
+      perimes: [
+        ...avant.filter((d) => retirer.has(d.id)).map((d) => sujet(exId, d.id)),
+        ...(actuel.archive ? [sujet(exId, actuel.archive.id)] : []),
+        ...nouveaux.map((d) => sujetAttente(d.id))
+      ]
+    };
+  } catch (err) {
+    await effacerChemins(crees);
+    throw err;
+  }
+}
+
+/** Téléchargement par les participants : tous les fichiers (en ZIP s'il y en a plusieurs), ou un seul */
+async function telechargerSujet(req, res) {
+  res.set('Cache-Control', 'no-store');
+  const trouve = await lireExercice(req.query.sujet);
+  if (!trouve) return pageTexte(res, 404, "Cet exercice n'existe pas ou n'est plus proposé.");
+  const documents = trouve.x.documents || [];
+  const cible = req.query.document === undefined ? trouve.x.archive || documents[0] : documents.find((d) => d.id === req.query.document);
+  if (!cible) return pageTexte(res, 404, `Ce fichier a été remplacé ou retiré. <a href="https://www.cicexf.com/e-learning#depot/${trouve.x.id}">Rouvrir la page de l'exercice</a>`);
+  return res.redirect(302, `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(sujet(trouve.x.id, cible.id))}?alt=media&token=${cible.jeton}`);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Administration
 
 async function adminConnecte(req) {
@@ -294,28 +421,52 @@ async function admin(corps, req, res) {
       dateLimite: x.dateLimite ? new Date(limite).toISOString() : '', ouvert: x.ouvert !== false, affiche: x.affiche !== false,
       majLe: new Date().toISOString(), majPar: email
     };
-    let ref;
-    if (x.id) {
-      const trouve = await lireExercice(x.id);
-      if (!trouve) return res.status(404).json({ error: 'Exercice introuvable.' });
-      ref = trouve.ref;
-      await ref.update(donnees);
-    } else {
+    let { id } = x;
+    if (!id) {
       const complet = slug(titre);
       // Coupé à 40 caractères, entre deux mots
       const base = (complet.length > 40 ? complet.slice(0, 41).replace(/-[^-]*$/, '') : complet).slice(0, 60).replace(/-+$/, '') || 'exercice';
-      ref = db.collection(COLLECTION).doc(`${base}-${auHasard(6)}`);
-      await ref.set({ ...donnees, nbDepots: 0, creeLe: new Date().toISOString(), creePar: email });
+      // « cle » : la même pour un nouvel essai après une coupure, qui retrouve alors l'exercice déjà créé
+      id = `${base}-${/^[a-z0-9]{6}$/.test(String(x.cle || '')) ? x.cle : auHasard(6)}`;
+    }
+    const trouve = await lireExercice(id);
+    if (x.id && !trouve) return res.status(404).json({ error: 'Exercice introuvable.' });
+    const ref = trouve ? trouve.ref : db.collection(COLLECTION).doc(id);
+    const fichiers = await preparerDocuments(id, titre, trouve ? trouve.x : {}, x);
+    if (fichiers && fichiers.erreur) return res.status(400).json({ error: fichiers.erreur });
+    if (fichiers) Object.assign(donnees, { documents: fichiers.documents, archive: fichiers.archive });
+    try {
+      if (trouve) await ref.update(donnees);
+      else await ref.set({ ...donnees, nbDepots: 0, creeLe: new Date().toISOString(), creePar: email });
+    } catch (err) {
+      if (fichiers) await effacerChemins(fichiers.crees);
+      throw err;
+    }
+    if (fichiers) await effacerChemins(fichiers.perimes);
+    else if (trouve && trouve.x.archive && trouve.x.titre !== titre) {
+      // Le ZIP des fichiers porte le titre de l'exercice
+      await bucket().file(sujet(id, trouve.x.archive.id)).setMetadata({ contentDisposition: telechargeable(nomArchive(titre), '').contentDisposition })
+        .catch((err) => logger.warn('Exercices : nom du ZIP', { error: err.message }));
     }
     listeEnMemoire = null;
     const snap = await ref.get();
     return res.json({ exercice: { id: snap.id, ...snap.data() } });
   }
 
+  // Envoi d'un fichier destiné aux participants : il est rangé avec l'exercice par « enregistrer »
+  if (action === 'documentCommencer') {
+    const taille = Number(corps.taille) || 0;
+    if (taille < 1) return res.status(400).json({ error: 'Ce fichier est vide.' });
+    if (taille > TAILLE_MAX) return res.status(400).json({ error: `Ce fichier dépasse ${TAILLE_MAX / Mo} Mo.` });
+    const document = auHasard(24);
+    return res.json({ document, envoi: await adresseEnvoi(req, sujetAttente(document), taille, 'application/octet-stream') });
+  }
+
   if (action === 'supprimer') {
     const trouve = await lireExercice(corps.id);
     if (!trouve) return res.json({ ok: true });
     await effacerFichiers(`exercices/depots/${trouve.x.id}/`);
+    await effacerFichiers(`exercices/sujets/${trouve.x.id}/`);
     await effacerFichiers(`exercices/attente/${trouve.x.id}/`);
     const depots = await trouve.ref.collection('depots').listDocuments();
     await Promise.all(depots.map((d) => d.delete()));
@@ -367,10 +518,12 @@ const csv = (v) => `"${String(v ?? '').replace(/^(?=[=+\-@])/, '\u00a0').replace
 const personne = (d) => `${String(d.nom || '').toLocaleUpperCase('fr-FR')} ${d.prenom || ''}`.trim();
 const tailleLisible = (n) => (n >= Mo ? `${(n / Mo).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 
+const pageTexte = (res, code, texte) => res.status(code).set('Content-Type', 'text/html; charset=utf-8')
+  .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CICEXF</title><p style="font:16px sans-serif;margin:40px">${texte}</p>`);
+
 async function telecharger(req, res) {
   const id = String(req.query.fichier || '');
-  const page = (code, texte) => res.status(code).set('Content-Type', 'text/html; charset=utf-8')
-    .send(`<!doctype html><meta charset="utf-8"><title>CICEXF</title><p style="font:16px sans-serif;margin:40px">${texte}</p>`);
+  const page = (code, texte) => pageTexte(res, code, texte);
   if (!/^[a-f0-9]{48}$/.test(id)) return page(400, 'Lien invalide.');
   const refTicket = db.collection(TICKETS).doc(id);
   const ticket = await refTicket.get();
@@ -454,6 +607,7 @@ exports.depotExercice = onRequest(
   async (req, res) => {
     try {
       if (req.method === 'GET' && req.query.fichier) return await telecharger(req, res);
+      if (req.method === 'GET' && req.query.sujet) return await telechargerSujet(req, res);
 
       const origin = req.get('origin');
       if (origin && ALLOWED_ORIGINS.includes(origin)) {

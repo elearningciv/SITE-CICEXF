@@ -1,16 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarClock, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileArchive, FolderUp, Loader2, Lock, LockOpen, Mail, MessageCircle,
-  MessageSquareText, Pencil, Plus, RefreshCw, Save, Trash2
+  CalendarClock, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileArchive, FileText, FolderUp, Loader2, Lock, LockOpen, Mail, MessageCircle,
+  MessageSquareText, Paperclip, Pencil, Plus, RefreshCw, Save, Trash2, Undo2, X
 } from 'lucide-react';
 import { heureLisible, isoDepuisSaisie, jourCourt, lienEmail, lienWhatsApp, saisieDepuisIso } from '../lib/classeVirtuelle';
 import {
-  appelAdminExercices, dateLisible, lienDepot, messageDepot, tailleLisible, TAILLE_MAX_MO, type DepotRecu, type ExerciceAdmin
+  appelAdminExercices, dateLisible, lienDepot, lienDocuments, MAX_DOCUMENTS, messageDepot, tailleLisible, TAILLE_MAX_MO, televerserDocument,
+  type DepotRecu, type DocumentExercice, type ExerciceAdmin
 } from '../lib/exercices';
 import { corrigerTitre } from '../lib/seoText';
 
 type Api = (action: string, donnees?: Record<string, unknown>) => Promise<any>;
 interface Saisie { titre: string; formation: string; consignes: string; date: string; heure: string; affiche: boolean }
+
+/** Fichier choisi pour les participants ; « id » une fois envoyé (il n'est pas renvoyé si l'enregistrement échoue) */
+interface Ajout { cle: number; file: File; id?: string }
+interface Avancement { part: number; coupure: boolean }
+let prochaineCle = 1;
+const cleExercice = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
 const VIDE: Saisie = { titre: '', formation: '', consignes: '', date: '', heure: '23:59', affiche: true };
 const depasse = (x: ExerciceAdmin) => !!x.dateLimite && Date.parse(x.dateLimite) < Date.now();
@@ -20,7 +28,8 @@ const neutre = 'text-slate-700 ring-slate-300 hover:bg-white dark:text-slate-200
 
 /**
  * Administration › E-learning › Exercices à déposer : l'administrateur crée l'exercice, copie son lien de
- * dépôt pour les participants, puis récupère leurs fichiers ZIP (un par un ou tous ensemble).
+ * dépôt pour les participants, puis récupère leurs fichiers ZIP (un par un ou tous ensemble). Il peut y
+ * joindre des fichiers, que les participants téléchargent sur la même page pour faire le travail.
  */
 export default function AdminExercices({ formations }: { formations: any[] }) {
   return <GestionExercices formations={formations} api={appelAdminExercices} />;
@@ -35,6 +44,18 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
   const [modifie, setModifie] = useState<ExerciceAdmin | null>(null);
   const [enregistre, setEnregistre] = useState(false);
   const [info, setInfo] = useState<{ id: string; texte: string } | null>(null);
+  const [ajouts, setAjouts] = useState<Ajout[]>([]);
+  const [retires, setRetires] = useState<string[]>([]);
+  const [avancement, setAvancement] = useState<Avancement | null>(null);
+  const cle = useRef('');
+
+  const envoiEnCours = !!avancement;
+  useEffect(() => {
+    if (!envoiEnCours) return;
+    const prevenir = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', prevenir);
+    return () => window.removeEventListener('beforeunload', prevenir);
+  }, [envoiEnCours]);
 
   const charger = async () => {
     setErreurLecture('');
@@ -53,11 +74,15 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
   const tries = [...exercices].sort((a, b) => (b.creeLe || '').localeCompare(a.creeLe || ''));
   const remplacer = (x: ExerciceAdmin) => setExercices(l => (l.some(y => y.id === x.id) ? l.map(y => (y.id === x.id ? x : y)) : [...l, x]));
 
-  const ouvrirNouveau = () => { setForm(VIDE); setModifie(null); setErreur(''); };
+  const ouvrir = (saisie: Saisie, x: ExerciceAdmin | null) => {
+    setForm(saisie); setModifie(x); setErreur(''); setAjouts([]); setRetires([]);
+    cle.current = cleExercice();
+  };
+  const ouvrirNouveau = () => { if (!enregistre) ouvrir(VIDE, null); };
   const ouvrirModif = (x: ExerciceAdmin) => {
+    if (enregistre) return;
     const limite = x.dateLimite ? saisieDepuisIso(x.dateLimite) : { date: '', heure: '23:59' };
-    setForm({ titre: x.titre, formation: x.formation || '', consignes: x.consignes || '', ...limite, affiche: x.affiche !== false });
-    setModifie(x); setErreur('');
+    ouvrir({ titre: x.titre, formation: x.formation || '', consignes: x.consignes || '', ...limite, affiche: x.affiche !== false }, x);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -67,8 +92,23 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
     if (form.titre.trim().length < 3) { setErreur("Écrivez le titre de l'exercice."); return; }
     setEnregistre(true); setErreur('');
     try {
+      // Les fichiers d'abord : les participants voient l'exercice seulement quand tout est arrivé
+      const aEnvoyer = ajouts.filter(a => !a.id);
+      const total = aEnvoyer.reduce((n, a) => n + a.file.size, 0);
+      const recus = new Map(ajouts.filter(a => a.id).map(a => [a.cle, a.id as string]));
+      let faits = 0;
+      for (const a of aEnvoyer) {
+        const id = await televerserDocument(api, a.file, {
+          progres: n => setAvancement(v => ({ coupure: false, ...v, part: (faits + n) / total })),
+          coupure: coupure => setAvancement(v => (v && v.coupure === coupure ? v : { part: faits / total, ...v, coupure }))
+        });
+        faits += a.file.size;
+        recus.set(a.cle, id);
+        setAjouts(l => l.map(y => (y.cle === a.cle ? { ...y, id } : y)));
+      }
       const { exercice } = await api('enregistrer', {
         exercice: {
+          ajouter: ajouts.map(a => ({ id: recus.get(a.cle), nom: a.file.name })), retirer: retires, cle: cle.current,
           id: modifie?.id, titre: form.titre.trim(), formation: form.formation.trim(), consignes: form.consignes.trim(), affiche: form.affiche,
           ouvert: modifie ? modifie.ouvert !== false : true, dateLimite: form.date ? isoDepuisSaisie(form.date, form.heure || '23:59') : ''
         }
@@ -81,6 +121,7 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
       setErreur((err as Error).message);
     } finally {
       setEnregistre(false);
+      setAvancement(null);
     }
   };
 
@@ -111,6 +152,7 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
         <p className="max-w-3xl text-sm text-slate-600 dark:text-slate-400">
           Créez ici chaque exercice à rendre, puis copiez son lien et envoyez-le aux participants. Ils écrivent leur nom, prénom, e-mail et
           téléphone, puis envoient un seul fichier ZIP ({TAILLE_MAX_MO} Mo au maximum), sans créer de compte. Vous récupérez les fichiers ici.
+          Vous pouvez aussi joindre à l'exercice les fichiers dont ils ont besoin pour faire le travail.
         </p>
         <button onClick={ouvrirNouveau} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-emerald px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-emerald-dark cursor-pointer">
           <Plus className="h-4 w-4" /> Créer un exercice
@@ -140,6 +182,7 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
             <span>Consignes aux participants (facultatif)</span>
             <textarea rows={4} value={form.consignes} onChange={e => setForm({ ...form, consignes: e.target.value })} maxLength={5000} className={input} placeholder="Ex. : Mettez dans le ZIP votre rapport Word, votre fichier Excel et vos captures d'écran." />
           </label>
+          <ChoixFichiers actuels={modifie?.documents || []} ajouts={ajouts} setAjouts={setAjouts} retires={retires} setRetires={setRetires} occupe={enregistre} />
           <div className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
             <span>Date limite (facultatif, heure d'Abidjan)</span>
             <div className="flex gap-2">
@@ -151,8 +194,21 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
             <input type="checkbox" checked={form.affiche} onChange={e => setForm({ ...form, affiche: e.target.checked })} className="mt-0.5 h-4 w-4 accent-brand-emerald" />
             <span>Afficher aussi dans E-learning › Déposer un exercice (sinon, par le lien seulement)</span>
           </label>
+          {avancement && (
+            <div className="sm:col-span-2" role="status">
+              <div className="h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" role="progressbar" aria-valuenow={Math.floor(avancement.part * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Envoi des fichiers">
+                <div className="h-full rounded-full bg-brand-blue transition-[width] duration-300 dark:bg-sky-400" style={{ width: `${Math.max(2, avancement.part * 100)}%` }} />
+              </div>
+              <p className="mt-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+                {avancement.coupure ? "Connexion coupée : l'envoi reprendra tout seul."
+                  : avancement.part >= 1 ? 'Fichiers envoyés. Préparation du téléchargement…' : `Envoi des fichiers : ${Math.floor(avancement.part * 100)} %. Gardez cette page ouverte.`}
+              </p>
+            </div>
+          )}
+          {/* Répétée ici : sur téléphone, le message du haut n'est pas visible depuis le bouton */}
+          {erreur && <p className="text-xs font-bold text-red-700 dark:text-red-300 sm:col-span-2">{erreur}</p>}
           <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
-            <button type="button" onClick={() => { setForm(null); setErreur(''); }} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 dark:text-slate-300 dark:ring-slate-700 cursor-pointer">Annuler</button>
+            <button type="button" disabled={enregistre} onClick={() => { setForm(null); setErreur(''); }} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-300 disabled:opacity-60 dark:text-slate-300 dark:ring-slate-700 cursor-pointer">Annuler</button>
             <button type="submit" disabled={enregistre} className="inline-flex items-center gap-2 rounded-xl bg-brand-emerald px-4 py-2 text-xs font-bold text-white hover:bg-brand-emerald-dark disabled:opacity-60 cursor-pointer">
               {enregistre ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {enregistre ? 'Enregistrement…' : 'Enregistrer'}
             </button>
@@ -177,6 +233,72 @@ export function GestionExercices({ formations, api }: { formations: any[]; api: 
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Fichiers à donner aux participants : ajoutés ou retirés pour de bon à l'enregistrement de l'exercice */
+function ChoixFichiers({ actuels, ajouts, setAjouts, retires, setRetires, occupe }: {
+  actuels: DocumentExercice[]; ajouts: Ajout[]; setAjouts: React.Dispatch<React.SetStateAction<Ajout[]>>;
+  retires: string[]; setRetires: React.Dispatch<React.SetStateAction<string[]>>; occupe: boolean;
+}) {
+  const [erreur, setErreur] = useState('');
+  const [survol, setSurvol] = useState(false);
+  const choix = useRef<HTMLInputElement>(null);
+  const gardes = actuels.filter(d => !retires.includes(d.id));
+  const nombre = gardes.length + ajouts.length;
+  const total = gardes.reduce((n, d) => n + d.taille, 0) + ajouts.reduce((n, a) => n + a.file.size, 0);
+
+  const ajouter = async (fichiers: File[]) => {
+    if (!fichiers.length || occupe) return;
+    setErreur('');
+    // Un dossier, ou un fichier devenu illisible, ne se lit pas
+    const lisibles = await Promise.all(fichiers.map(f => (f.size ? f.slice(0, 1).arrayBuffer().then(() => true, () => false) : false)));
+    const refuse = fichiers.find((_, i) => !lisibles[i]);
+    if (refuse) { setErreur(`« ${refuse.name} » est vide ou illisible. Pour un dossier, compressez-le d'abord en ZIP.`); return; }
+    if (nombre + fichiers.length > MAX_DOCUMENTS) { setErreur(`${MAX_DOCUMENTS} fichiers au maximum. Mettez-les dans un ZIP, puis ajoutez ce ZIP.`); return; }
+    const taille = total + fichiers.reduce((n, f) => n + f.size, 0);
+    if (taille > TAILLE_MAX_MO * 1024 * 1024) { setErreur(`Vos fichiers feraient ${tailleLisible(taille)} en tout : la limite est de ${TAILLE_MAX_MO} Mo.`); return; }
+    setAjouts(l => [...l, ...fichiers.map(file => ({ cle: prochaineCle++, file }))]);
+  };
+
+  const ligne = 'flex items-center gap-2.5 px-3 py-2 text-sm';
+  const petit = 'grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer';
+  return (
+    <div className="space-y-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 sm:col-span-2">
+      <p id="exercice-fichiers">Fichiers à télécharger par les participants pour faire le travail (facultatif)</p>
+      {(actuels.length > 0 || ajouts.length > 0) && (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white font-normal dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900" aria-labelledby="exercice-fichiers">
+          {actuels.map(d => {
+            const retire = retires.includes(d.id);
+            return (
+              <li key={d.id} className={ligne}>
+                <FileText className="h-4 w-4 shrink-0 text-slate-500" />
+                <span className={`min-w-0 flex-1 break-words ${retire ? 'text-slate-500 line-through' : 'font-semibold text-slate-900 dark:text-white'}`}>{d.nom} <span className="whitespace-nowrap font-normal text-slate-500">({tailleLisible(d.taille)})</span></span>
+                <button type="button" disabled={occupe} className={petit} title={retire ? 'Garder ce fichier' : 'Retirer ce fichier'} aria-label={`${retire ? 'Garder' : 'Retirer'} ${d.nom}`}
+                  onClick={() => { setErreur(''); setRetires(l => (retire ? l.filter(id => id !== d.id) : [...l, d.id])); }}>{retire ? <Undo2 className="h-4 w-4" /> : <X className="h-4 w-4" />}</button>
+              </li>
+            );
+          })}
+          {ajouts.map(a => (
+            <li key={a.cle} className={ligne}>
+              <FileText className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+              <span className="min-w-0 flex-1 break-words font-semibold text-slate-900 dark:text-white">{a.file.name} <span className="whitespace-nowrap font-normal text-slate-500">({tailleLisible(a.file.size)}) · {a.id ? 'envoyé' : 'à envoyer'}</span></span>
+              <button type="button" disabled={occupe} className={petit} title="Retirer ce fichier" aria-label={`Retirer ${a.file.name}`} onClick={() => { setErreur(''); setAjouts(l => l.filter(y => y.cle !== a.cle)); }}><X className="h-4 w-4" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input ref={choix} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Fichiers pour les participants"
+        onChange={e => { ajouter([...(e.target.files || [])]); e.target.value = ''; }} />
+      <button type="button" disabled={occupe} onClick={() => choix.current?.click()}
+        onDragOver={e => { e.preventDefault(); setSurvol(true); }} onDragLeave={() => setSurvol(false)}
+        onDrop={e => { e.preventDefault(); setSurvol(false); ajouter([...e.dataTransfer.files]); }}
+        className={`flex w-full flex-col items-center gap-0.5 rounded-xl border-2 border-dashed p-4 text-center disabled:opacity-60 cursor-pointer ${survol ? 'border-brand-blue bg-sky-50 dark:bg-sky-950/30' : 'border-slate-300 bg-white hover:border-brand-blue dark:border-slate-700 dark:bg-slate-950'}`}>
+        <span className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><FolderUp className="h-5 w-5 text-brand-blue dark:text-sky-300" /> {nombre ? "Ajouter d'autres fichiers" : 'Choisir des fichiers'}</span>
+        <span className="font-normal text-slate-600 dark:text-slate-400">Un ZIP, ou plusieurs fichiers (Word, Excel, PDF…) : les participants les téléchargent tous en un ZIP. {TAILLE_MAX_MO} Mo au maximum en tout.</span>
+      </button>
+      {erreur && <p className="text-red-700 dark:text-red-300" role="alert">{erreur}</p>}
     </div>
   );
 }
@@ -252,6 +374,12 @@ function CarteExercice({ x, api, info, setInfo, onModifier, onBasculer, onSuppri
           <h3 className="mt-2 font-extrabold text-slate-900 dark:text-white">{x.titre}</h3>
           {x.formation && <p className="text-sm text-slate-600 dark:text-slate-400">{x.formation}</p>}
           {x.dateLimite && <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400"><CalendarClock className="h-3.5 w-3.5" /> Date limite : {dateLisible(x.dateLimite)}</p>}
+          {!!x.documents?.length && (
+            <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+              <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-words">{pluriel(x.documents.length, 'fichier')} pour les participants : {x.documents.map(d => d.nom).join(', ')} · <a href={lienDocuments(x.id)} className="font-bold text-brand-blue underline dark:text-sky-300">Télécharger</a></span>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-1.5">
           <button onClick={onModifier} className={`${bouton} ${neutre}`}><Pencil className="h-3.5 w-3.5" /> Modifier</button>

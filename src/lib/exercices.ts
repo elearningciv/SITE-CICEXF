@@ -8,9 +8,13 @@ import { heureLisible, jourLisible } from './classeVirtuelle';
  * L'administration crée les exercices, envoie leur lien et récupère les fichiers. Tout passe par la
  * fonction depotExercice (Firestore « exercices » et Storage « exercices/… », illisibles depuis le site) :
  * elle donne une adresse d'envoi pour un seul fichier, puis vérifie le ZIP avant d'enregistrer le dépôt.
+ * L'exercice peut avoir des fichiers à télécharger pour faire le travail (ZIP de tous, ou un par un).
  */
 export const EXERCICE_FN_URL: string = import.meta.env.VITE_EXERCICE_FN_URL
   || 'https://europe-west1-project-a93f5a0f-743d-4552-852.cloudfunctions.net/depotExercice';
+
+/** Fichier donné aux participants pour faire l'exercice */
+export interface DocumentExercice { id: string; nom: string; taille: number }
 
 export interface ExercicePublic {
   id: string;
@@ -21,6 +25,9 @@ export interface ExercicePublic {
   dateLimite: string;
   ouvert: boolean;
   depasse: boolean;
+  documents?: DocumentExercice[];
+  /** Taille du téléchargement complet (ZIP s'il y a plusieurs fichiers) */
+  tailleDocuments?: number;
 }
 
 export interface ExerciceAdmin {
@@ -32,6 +39,7 @@ export interface ExerciceAdmin {
   ouvert?: boolean;
   /** Affiché dans la page « Déposer un exercice » (sinon, par le lien seulement) */
   affiche?: boolean;
+  documents?: DocumentExercice[];
   nbDepots?: number;
   dernierDepot?: string;
   creeLe?: string;
@@ -55,8 +63,14 @@ export interface InfosParticipant { nom: string; prenom: string; email: string; 
 export interface Recu { reference: string; le: string; nombre: number | null; taille: number }
 
 export const TAILLE_MAX_MO = 100;
+/** Fichiers donnés aux participants, par exercice */
+export const MAX_DOCUMENTS = 20;
 
 export const lienDepot = (id: string) => `${SITE_URL}/e-learning#depot/${id}`;
+
+/** Téléchargement des fichiers de l'exercice : tous (en ZIP s'il y en a plusieurs), ou un seul */
+export const lienDocuments = (id: string, document?: string) =>
+  `${EXERCICE_FN_URL}?${new URLSearchParams({ sujet: id, ...(document ? { document } : {}) })}`;
 
 /** « lundi 5 janvier 2027 à 23 h 59 » (heure d'Abidjan) */
 export const dateLisible = (iso: string) => `${jourLisible(iso)} à ${heureLisible(iso)}`;
@@ -67,17 +81,26 @@ export const tailleLisible = (octets: number) => (octets >= 1024 * 1024
 
 /** Message à envoyer aux participants, avec le lien de dépôt */
 export function messageDepot(x: ExerciceAdmin): string {
+  const fichiers = !!x.documents?.length;
   return [
     'Bonjour,',
     '',
-    `Vous pouvez déposer votre exercice : ${x.titre}.`,
+    fichiers ? `Voici votre exercice : ${x.titre}.` : `Vous pouvez déposer votre exercice : ${x.titre}.`,
     x.formation ? `Formation : ${x.formation}.` : '',
     x.dateLimite ? `Date limite : ${dateLisible(x.dateLimite)} (heure d'Abidjan).` : '',
     '',
-    '1. Mettez tous vos fichiers dans un dossier à votre nom.',
-    '2. Compressez ce dossier en ZIP.',
-    '3. Ouvrez ce lien, écrivez vos coordonnées et envoyez le fichier ZIP :',
-    lienDepot(x.id),
+    ...(fichiers ? [
+      "1. Ouvrez ce lien et téléchargez les fichiers de l'exercice :",
+      lienDepot(x.id),
+      '2. Faites le travail, puis mettez tous vos fichiers dans un dossier à votre nom.',
+      '3. Compressez ce dossier en ZIP.',
+      '4. Ouvrez de nouveau le lien, écrivez vos coordonnées et envoyez le fichier ZIP.'
+    ] : [
+      '1. Mettez tous vos fichiers dans un dossier à votre nom.',
+      '2. Compressez ce dossier en ZIP.',
+      '3. Ouvrez ce lien, écrivez vos coordonnées et envoyez le fichier ZIP :',
+      lienDepot(x.id)
+    ]),
     '',
     'CICEXF'
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
@@ -94,14 +117,14 @@ async function lireReponse(res: Response) {
   return data;
 }
 
-const appeler = async (corps: unknown, jeton?: string) => {
+const appeler = async (corps: unknown, jeton?: string, delai = 90_000) => {
   let res: Response;
   try {
     res = await fetch(EXERCICE_FN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}) },
       body: JSON.stringify(corps),
-      signal: AbortSignal.timeout(90_000)
+      signal: AbortSignal.timeout(delai)
     });
   } catch {
     throw erreurHttp('Connexion internet coupée. Vérifiez votre réseau, puis réessayez.');
@@ -123,7 +146,8 @@ export async function appelAdminExercices(action: string, donnees: Record<string
   const { auth } = await import('../firebaseAuth');
   const jeton = await auth.currentUser?.getIdToken();
   if (!jeton) throw new Error('Connexion administrateur requise. Reconnectez-vous, puis réessayez.');
-  return appeler({ action, ...donnees }, jeton);
+  // « enregistrer » prépare aussi le ZIP des fichiers de l'exercice
+  return appeler({ action, ...donnees }, jeton, action === 'enregistrer' ? 300_000 : undefined);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -172,7 +196,10 @@ function envoyerDepuis(url: string, f: File, debut: number | null, progres: (oct
 }
 
 /** Envoie tout le fichier ; après une coupure, l'envoi reprend là où il s'était arrêté */
-async function envoyerFichier(url: string, f: File, progres: (octets: number) => void, coupure: (oui: boolean) => void) {
+async function envoyerFichier(
+  url: string, f: File, progres: (octets: number) => void, coupure: (oui: boolean) => void,
+  interrompu = "L'envoi a été interrompu. Cliquez de nouveau sur « Envoyer mon exercice »."
+) {
   let debut = 0;
   let echecs = 0;
   let plusLoin = 0;
@@ -180,7 +207,7 @@ async function envoyerFichier(url: string, f: File, progres: (octets: number) =>
     let r = await envoyerDepuis(url, f, debut, n => { coupure(false); progres(Math.min(n, f.size)); });
     while (r.status !== 200 && r.status !== 201) {
       if (r.status === 308) break;
-      if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) throw erreurHttp("L'envoi a été interrompu. Cliquez de nouveau sur « Envoyer mon exercice ».", r.status);
+      if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) throw erreurHttp(interrompu, r.status);
       echecs += 1;
       if (echecs > 12) throw erreurHttp('La connexion internet est trop faible pour finir l\'envoi. Réessayez avec un meilleur réseau.');
       coupure(true);
@@ -192,6 +219,16 @@ async function envoyerFichier(url: string, f: File, progres: (octets: number) =>
     if (debut > plusLoin) { plusLoin = debut; echecs = 0; }
     progres(debut);
   }
+}
+
+/** Administration : envoie un fichier destiné aux participants ; « enregistrer » le range ensuite avec l'exercice */
+export async function televerserDocument(
+  api: (action: string, donnees?: Record<string, unknown>) => Promise<any>, f: File,
+  suivi: { progres: (octets: number) => void; coupure: (oui: boolean) => void }
+): Promise<string> {
+  const { document, envoi } = await api('documentCommencer', { nom: f.name, taille: f.size });
+  await envoyerFichier(envoi, f, suivi.progres, suivi.coupure, `L'envoi de « ${f.name} » a été interrompu. Cliquez de nouveau sur « Enregistrer ».`);
+  return document;
 }
 
 /** Dépose l'exercice : contrôle des informations, envoi du ZIP, vérification et reçu */
